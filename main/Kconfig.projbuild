@@ -1,0 +1,61 @@
+menu "ESP32-P4 IP-KVM Configuration"
+
+    menu "WiFi & Network Settings"
+        config KVM_WIFI_SSID
+            string "WiFi SSID"
+            default "myssid"
+            help
+                SSID of the WiFi network for IP-KVM connection.
+
+        config KVM_WIFI_PASSWORD
+            string "WiFi Password"
+            default "mypassword"
+            help
+                Password for the WiFi network.
+
+        config KVM_HTTP_PORT
+            int "HTTP Server Port"
+            default 80
+            help
+                Port on which the REST API and MJPEG server listens.
+    endmenu
+
+    menu "Hardware Pin Configuration"
+        config KVM_I2C_SDA_PIN
+            int "C790 I2C SDA GPIO"
+            default 7
+            help
+                GPIO number for C790 I2C SDA.
+
+        config KVM_I2C_SCL_PIN
+            int "C790 I2C SCL GPIO"
+            default 8
+            help
+                GPIO number for C790 I2C SCL.
+
+        config KVM_ATX_PWR_PIN
+            int "ATX Power Switch GPIO"
+            default 20
+            help
+                GPIO number for ATX Power Switch optocoupler output.
+
+        config KVM_ATX_RST_PIN
+            int "ATX Reset Switch GPIO"
+            default 21
+            help
+                GPIO number for ATX Reset Switch optocoupler output.
+
+        config KVM_ATX_PWR_LED_PIN
+            int "ATX Power LED GPIO"
+            default 22
+            help
+                GPIO number for ATX Power LED sense input.
+
+        config KVM_ATX_HDD_LED_PIN
+            int "ATX HDD LED GPIO"
+            default 23
+            help
+                GPIO number for ATX HDD LED sense input.
+    endmenu
+
+endmenu

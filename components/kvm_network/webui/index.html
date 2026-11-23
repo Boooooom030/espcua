@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ESPCUA IP-KVM · ESP32-P4 + C790 远程管理控制台</title>
+<style>
+:root{--bg:#0b0f17;--p1:#111827;--p2:#172033;--bd:#243047;--hi:#3b82f6;--tx:#e5edf8;--mu:#8b9bb4;--ok:#10b981;--wa:#f59e0b;--er:#ef4444;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--tx);font-family:var(--sans);font-size:13px;line-height:1.45;min-height:100vh}
+button,input,textarea,select{font:inherit;color:inherit}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:#0d1320;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:14px}
+.mark{width:24px;height:24px;border-radius:6px;background:linear-gradient(135deg,#2563eb,#06b6d4);display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:11px;font-weight:800;color:#fff}
+.sub{color:var(--mu);font-weight:400;font-size:12px}
+.row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;font-size:11.5px;font-family:var(--mono);background:var(--p2);border:1px solid var(--bd);color:var(--mu)}
+.pill.ok{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.1)}
+.pill.warn{color:#fcd34d;border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1)}
+.pill.err{color:#fca5a5;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.1)}
+.dot{width:7px;height:7px;border-radius:50%;background:#475569;display:inline-block}
+.dot.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.dot.warn{background:var(--wa);box-shadow:0 0 6px var(--wa)}
+.dot.err{background:var(--er);box-shadow:0 0 6px var(--er)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:12px;padding:12px;max-width:1920px;margin:0 auto}
+@media(max-width:1080px){.layout{grid-template-columns:1fr}}
+.col{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--p1);border:1px solid var(--bd);border-radius:8px;overflow:hidden}
+.chdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:rgba(23,32,51,.72);border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.ctitle{font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:7px}
+.cbody{padding:10px 12px}
+.tbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#0f1624;border-bottom:1px solid var(--bd);flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:5px 10px;border-radius:6px;border:1px solid var(--bd);background:var(--p2);color:var(--tx);font-size:12px;cursor:pointer;user-select:none}
+.btn:hover{background:#1f2b44;border-color:#38496a}
+.btn:active{transform:translateY(1px)}
+.btn.active{background:rgba(59,130,246,.2);border-color:var(--hi);color:#93c5fd}
+.btn.ok{background:rgba(16,185,129,.16);border-color:rgba(16,185,129,.45);color:#6ee7b7}
+.btn.warn{background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.45);color:#fcd34d}
+.btn.danger{background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.45);color:#fca5a5}
+.btn.sm{padding:3px 8px;font-size:11.5px}
+.sel{padding:3px 8px;border-radius:6px;border:1px solid var(--bd);background:#0b101b;color:var(--tx);font-family:var(--mono);font-size:11.5px;cursor:pointer;outline:none}
+.sel:focus{border-color:var(--hi)}
+.sel:disabled{opacity:.55;cursor:not-allowed}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--mu);cursor:pointer;user-select:none}
+.chk input{accent-color:var(--hi);cursor:pointer}
+.vp{position:relative;width:100%;height:clamp(320px,60vh,760px);background:#05070c;display:flex;align-items:center;justify-content:center;overflow:hidden;outline:none;user-select:none;cursor:default}
+.vp.actual{overflow:auto;align-items:flex-start;justify-content:flex-start}
+.vp:focus{box-shadow:inset 0 0 0 2px rgba(59,130,246,.75)}
+.vp.kbd-on:focus{box-shadow:inset 0 0 0 2px rgba(16,185,129,.9)}
+.vp:fullscreen{height:100vh;width:100vw}
+#video-stream{width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+.vp.actual #video-stream{width:auto;height:auto;object-fit:none;margin:auto}
+.vp-ov{position:absolute;inset:0;pointer-events:none}
+.vp-ban{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(5,7,12,.78);color:var(--mu);text-align:center;padding:16px}
+.vp-ban.show{display:flex}
+.vp-ban .btn{pointer-events:auto}
+.drag-box{position:absolute;border:1px dashed #38bdf8;background:rgba(56,189,248,.12);display:none;pointer-events:none}
+.click-dot{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #38bdf8;border-radius:50%;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.vp-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:#0c121e;border-top:1px solid var(--bd);font-family:var(--mono);font-size:11.5px;color:var(--mu);flex-wrap:wrap}
+.led{display:inline-flex;padding:1px 6px;border-radius:4px;font-size:10.5px;border:1px solid var(--bd);background:#0f172a;color:#64748b;cursor:pointer;user-select:none}
+.led:hover{border-color:#475569;color:var(--tx)}
+.led.on{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12)}
+.scol{display:flex;flex-direction:column;gap:7px}
+.sbar .btn{font-family:var(--mono);font-size:11.5px;padding:5px 9px}
+.stag{font-size:11px;color:var(--mu);min-width:54px;user-select:none}
+.shint{font-size:11.5px;color:var(--mu);padding-top:4px;border-top:1px dashed rgba(36,48,71,.7)}
+.pwr-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#0d1422;border:1px solid var(--bd);border-radius:6px;margin-bottom:10px}
+.pbadge{font-family:var(--mono);font-weight:700;font-size:12px;padding:2px 8px;border-radius:4px;background:#1e293b;color:#94a3b8;border:1px solid #334155}
+.pbadge.on{background:rgba(16,185,129,.2);color:#34d399;border-color:rgba(16,185,129,.45)}
+.pbadge.sleep{background:rgba(245,158,11,.2);color:#fbbf24;border-color:rgba(245,158,11,.45)}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.pgrid .full{grid-column:1/-1}
+.tbox{width:100%;min-height:54px;max-height:130px;resize:vertical;padding:7px 9px;border-radius:6px;background:#0b101b;border:1px solid var(--bd);font-family:var(--mono);font-size:12px;color:var(--tx);margin-bottom:8px}
+.tbox:focus{outline:none;border-color:var(--hi)}
+.slbl{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--mu);margin:8px 0 6px}
+.slbl:first-child{margin-top:0}
+.sigs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
+.sig{text-align:center;padding:4px;border-radius:5px;font-family:var(--mono);font-size:11px;background:#0c121f;border:1px solid var(--bd);color:#64748b}
+.sig.ok{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.1)}
+.sig.info{color:#7dd3fc;border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.1)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:5px 10px;font-size:12px}
+.kv b{font-weight:400;color:var(--mu)}
+.kv span{font-family:var(--mono);text-align:right}
+.logs{height:195px;min-height:120px;max-height:440px;resize:vertical;overflow-y:auto;padding:8px 10px;background:#070b12;font-family:var(--mono);font-size:11.5px;line-height:1.5}
+.ll{white-space:pre-wrap;word-break:break-all;padding:1px 0}
+.lv-err{color:#f87171}.lv-warn{color:#fbbf24}.lv-info{color:#34d399}.lv-ui{color:#a78bfa}.lv-dim{color:#94a3b8}
+.lm{color:#475569;margin-right:6px;user-select:none}
+</style>
+</head>
+<body>
+<header class="topbar">
+<div class="brand"><span class="mark">KVM</span><span>ESPCUA Web KVM</span><span class="sub">ESP32-P4 + C790 远程控制与状态监控台</span></div>
+<div class="row">
+ <span class="pill" id="pill-conn"><span class="dot" id="dot-conn"></span><span id="txt-conn">连接检测中...</span></span>
+ <span class="pill" id="pill-usb">USB: --</span>
+ <span class="pill" id="pill-atx">ATX: --</span>
+ <span class="pill" id="pill-video">HDMI: --</span>
+ <span class="pill" id="pill-fps">-- FPS</span>
+</div>
+</header>
+<main class="layout">
+<section class="col">
+ <div class="card">
+ <div class="tbar">
+ <div class="row">
+ <button class="btn active" id="btn-mode-stream" title="/api/v1/stream">实时流 Stream</button>
+ <button class="btn" id="btn-mode-snap" title="/api/v1/capture">快照 Snapshot</button>
+ <button class="btn" id="btn-reconnect">↻ 重连 Reconnect</button>
+ <select class="sel" id="sel-edid" title="切换 C790 EDID 分辨率并触发 HPD 重握手">
+ <option value="720p">EDID: 720p60 (推荐)</option>
+ <option value="1080p30">EDID: 1080p30</option>
+ <option value="1080p50">EDID: 1080p50</option>
+ <option value="1024x768">EDID: 1024×768</option>
+ </select>
+ <button class="btn" id="btn-hpd-pulse" title="拉低并重新拉高 HDMI HPD 触发目标主板重检显示器">🔌 热插拔 HDMI (HPD)</button>
+ <button class="btn" id="btn-usb-reattach" title="主动拉低 D+/D- 1秒模拟物理重新插拔 USB">🔌 热插拔 USB</button>
+ <button class="btn" id="btn-fit">适应窗口 Fit</button>
+ <button class="btn" id="btn-fullscreen">⛶ 全屏 Fullscreen</button>
+ </div>
+ <div class="row">
+ <button class="btn active" id="btn-kbd-capture">⌨ 捕获键盘输入: 开启</button>
+ <label class="chk"><input type="checkbox" id="chk-hover-sync"><span>实时光标跟随 (Hover Sync)</span></label>
+ </div>
+ </div>
+ <div class="vp kbd-on" id="viewport" tabindex="0" aria-label="KVM Viewport">
+ <img id="video-stream" src="/api/v1/stream" alt="KVM Video Stream" draggable="false">
+ <div class="vp-ov"><div class="drag-box" id="drag-box"></div><div class="click-dot" id="click-dot"></div></div>
+ <div class="vp-ban" id="vp-banner">
+ <div id="vp-banner-msg">当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动开启实时画面</div>
+ <button class="btn sm" id="btn-banner-retry">立即重试 Reconnect</button>
+ </div>
+ </div>
+ <div class="vp-ft">
+ <span id="vp-focus-hint">点击画面聚焦输入键盘 · 支持左/中/右键、双击、拖拽与滚轮</span>
+ <div class="row">
+ <span id="coord-readout">X: --, Y: -- (1280×720)</span>
+ <button type="button" class="led" id="led-num" title="点击切换 Num Lock (小键盘锁定)">NUM</button>
+ <button type="button" class="led" id="led-caps" title="点击切换 Caps Lock (大小写锁定)">CAPS</button>
+ <button type="button" class="led" id="led-scrl" title="点击切换 Scroll Lock (滚动锁定)">SCRL</button>
+ </div>
+ </div>
+ </div>
+ <div class="card">
+ <div class="chdr">
+ <div class="ctitle"><span>快捷组合键 · Shortcuts</span><span class="sub">单击直接发送至目标主机 USB HID</span></div>
+ <div class="row">
+ <span class="sub">BIOS 开机连发 (Auto-Spam):</span>
+ <select class="sel" id="spam-key" title="选择开机 POST 阶段连发按键">
+ <option value="Del">Del</option>
+ <option value="F2">F2</option>
+ <option value="F1">F1</option>
+ <option value="F12">F12</option>
+ <option value="F11">F11</option>
+ <option value="F10">F10</option>
+ <option value="F8">F8</option>
+ <option value="F9">F9</option>
+ <option value="Esc">Esc</option>
+ </select>
+ <button class="btn warn sm" id="btn-bios-spam" title="每 250ms 自动发送一次选中按键，持续 10s">⚡ 连发 10s (进 BIOS)</button>
+ </div>
+ </div>
+ <div class="cbody scol" id="shortcut-bar">
+ <div class="row sbar">
+ <span class="stag">BIOS/引导</span>
+ <button class="btn" data-kind="press" data-key="Escape" title="Esc · 取消 / 部分华硕·惠普启动菜单">Esc</button>
+ <button class="btn" data-kind="press" data-key="F1" title="F1 · 联想 ThinkPad/ThinkCentre/IBM BIOS">F1</button>
+ <button class="btn" data-kind="press" data-key="F2" title="F2 · 戴尔 / 笔电 / NUC / 服务器 BIOS">F2</button>
+ <button class="btn" data-kind="press" data-key="F8" title="F8 · 华硕启动菜单 / 高级启动">F8</button>
+ <button class="btn" data-kind="press" data-key="F9" title="F9 · 惠普 (HP) 启动菜单">F9</button>
+ <button class="btn" data-kind="press" data-key="F10" title="F10 · BIOS 保存退出 / HP BIOS">F10</button>
+ <button class="btn" data-kind="press" data-key="F11" title="F11 · 微星 / 华擎 / 超微启动菜单">F11</button>
+ <button class="btn" data-kind="press" data-key="F12" title="F12 · 技嘉 / 戴尔 / 联想启动菜单 / PXE">F12</button>
+ <button class="btn warn" data-kind="press" data-key="Delete" title="Del · 华硕 / 微星 / 技嘉 / 华擎台式主板 BIOS">Del</button>
+ </div>
+ <div class="row sbar">
+ <span class="stag">系统/导航</span>
+ <button class="btn" data-kind="press" data-key="CapsLock" title="CapsLock · 切换大小写锁定">CapsLock</button>
+ <button class="btn" data-kind="press" data-key="Tab" title="Tab · 切换焦点">Tab</button>
+ <button class="btn" data-kind="press" data-key="Enter" title="Enter · 回车确认">Enter</button>
+ <button class="btn" data-kind="press" data-key="Backspace" title="Backspace · 退格">Backspace</button>
+ <button class="btn" data-kind="win" title="Win / Super · 开始菜单">Win</button>
+ <button class="btn" data-kind="hotkey" data-keys="alt,tab" title="Alt+Tab · 切换窗口">Alt+Tab</button>
+ <button class="btn" data-kind="hotkey" data-keys="alt,f4" title="Alt+F4 · 关闭当前窗口">Alt+F4</button>
+ <button class="btn danger" data-kind="hotkey" data-keys="ctrl,alt,delete" title="Ctrl+Alt+Del · 安全选项 / BIOS 热重启">Ctrl+Alt+Del</button>
+ </div>
+ <div class="shint">常见主板参考: Del (华硕/微星/技嘉 BIOS) · F1 (联想/IBM) · F2 (笔电/NUC/服务器) · F8/F9/F11/F12 (各品牌启动菜单) · F10 (保存/HP)</div>
+ </div>
+ </div>
+ <div class="card">
+ <div class="chdr">
+ <div class="ctitle"><span>实时日志 · Live Logs</span><span class="pill" id="log-stat-pill" style="padding:1px 7px;font-size:11px">seq: 0</span></div>
+ <div class="row">
+ <button class="btn sm active" data-log-filter="ALL">ALL</button>
+ <button class="btn sm" data-log-filter="WARN+ERR">WARN+ERR</button>
+ <button class="btn sm" data-log-filter="UI">UI</button>
+ <label class="chk"><input type="checkbox" id="chk-log-autoscroll" checked><span>自动滚动</span></label>
+ <button class="btn sm" id="btn-log-clear">清空 Clear</button>
+ </div>
+ </div>
+ <div class="logs" id="log-terminal" aria-live="polite"></div>
+ </div>
+</section>
+<aside class="col">
+ <div class="card">
+ <div class="chdr"><div class="ctitle">ATX 主板电源控制 · Power</div></div>
+ <div class="cbody">
+ <div class="pwr-row">
+ <div><span class="sub" style="margin-right:6px">状态</span><span class="pbadge" id="atx-state-badge">UNKNOWN</span></div>
+ <div class="row" style="gap:10px;font-family:var(--mono);font-size:11.5px">
+ <span><i class="dot" id="led-pwr"></i> PWR_LED</span>
+ <span><i class="dot" id="led-hdd"></i> HDD_LED</span>
+ </div>
+ </div>
+ <div class="kv" style="margin-bottom:10px"><b>主板开机时长 (Uptime)</b><span id="atx-uptime">--</span></div>
+ <div class="pgrid">
+ <button class="btn ok" id="btn-atx-on">开机 (Power On)</button>
+ <button class="btn" id="btn-atx-click">短按电源 (Click)</button>
+ <button class="btn warn" id="btn-atx-reset">Reset 复位</button>
+ <button class="btn warn" id="btn-atx-cycle">断电重启 (Cycle)</button>
+ <button class="btn danger full" id="btn-atx-hold">强制关机 5s (Hold)</button>
+ </div>
+ </div>
+ </div>
+ <div class="card">
+ <div class="chdr"><div class="ctitle">文本粘贴 / 输入 · Type Text</div></div>
+ <div class="cbody">
+ <textarea class="tbox" id="type-input" placeholder="输入或粘贴 ASCII 文本，模拟键盘逐字输入..."></textarea>
+ <div class="row" style="justify-content:space-between">
+ <label class="chk"><input type="checkbox" id="chk-type-enter"><span>附带回车 (Enter)</span></label>
+ <button class="btn active" id="btn-type-send">发送文本 (Type Text)</button>
+ </div>
+ </div>
+ </div>
+ <div class="card">
+ <div class="chdr">
+ <div class="ctitle">状态监控 · Telemetry</div>
+ <span class="sub" style="font-family:var(--mono);font-size:11px" id="poll-ts">2s 轮询</span>
+ </div>
+ <div class="cbody">
+ <div class="slbl">HDMI 采集与编码 (C790 + CSI)</div>
+ <div class="sigs">
+ <div class="sig" id="sig-5v">+5V</div>
+ <div class="sig" id="sig-tmds">TMDS</div>
+ <div class="sig" id="sig-sync">SYNC</div>
+ <div class="sig" id="sig-mode">--</div>
+ </div>
+ <div class="kv">
+ <b>检测分辨率 (Resolution)</b><span id="st-res">--</span>
+ <b>实时帧率 (Live FPS)</b><span id="st-fps">--</span>
+ <b>采集 / 编码 / 丢帧</b><span id="st-frames">-- / -- / --</span>
+ <b>平均编码耗时 (Encode)</b><span id="st-enc-ms">--</span>
+ <b>最近单帧大小 (Frame)</b><span id="st-frame-kb">--</span>
+ </div>
+ <div class="slbl" style="margin-top:12px">ESP32-P4 系统资源 (MCU)</div>
+ <div class="kv">
+ <b>设备名称 (Device)</b><span id="st-device">--</span>
+ <b>USB HID 接口</b><span id="st-usb">--</span>
+ <b>MCU 运行时长 (Uptime)</b><span id="st-mcu-uptime">--</span>
+ <b>空闲总堆 (Free Heap)</b><span id="st-heap">--</span>
+ <b>空闲 PSRAM</b><span id="st-psram">--</span>
+ <b>内部 SRAM (Internal)</b><span id="st-iram">--</span>
+ </div>
+ </div>
+ </div>
+</aside>
+</main>
+<script>
+(() => {
+'use strict';
+const $ = (id) => document.getElementById(id);
+const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+const st = {
+ mode: 'stream', fit: true, kbd: true, hover: false,
+ streamErr: false, noSigSince: 0, usbMounted: null, usbWarnTs: 0, hidErrTs: 0,
+ kbdBusy: 0, ledTs: 0, capsDownSeen: false, capsDownMod: false,
+ detW: 0, detH: 0, lastW: 0, lastH: 0, snapTid: null, hoverTs: 0, drag: null,
+ spamTid: null, spamEnd: 0, spamKey: '', spamBusy: false,
+ nextSeq: 0, dropped: 0, filter: 'ALL', logs: [], maxLogs: 400, sBusy: false, lBusy: false
+};
+const vp = $('viewport'), vid = $('video-stream'), ban = $('vp-banner'),
+ banMsg = $('vp-banner-msg'), dragBox = $('drag-box'),
+ clickDot = $('click-dot'), coordEl = $('coord-readout'), logEl = $('log-terminal');
+const fmtDur = (sec) => {
+ if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return '--';
+ const s = Math.floor(sec), d = Math.floor(s / 86400), p = (n) => String(Math.floor(n)).padStart(2, '0');
+ const hms = `${p((s % 86400) / 3600)}:${p((s % 3600) / 60)}:${p(s % 60)}`;
+ return d > 0 ? `${d}d ${hms}` : hms;
+};
+const fmtMem = (b) => (typeof b === 'number' && isFinite(b) && b >= 0)
+ ? (b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : (b / 1024).toFixed(1) + ' KB') : '--';
+function setUsbMounted(m) {
+ if (typeof m !== 'boolean') return;
+ st.usbMounted = m;
+ const su = $('st-usb'), pu = $('pill-usb');
+ su.textContent = m ? '已挂载主机 (Mounted)' : '未连接目标主机 (Unplugged)';
+ su.className = m ? 'lv-info' : 'lv-warn';
+ pu.textContent = m ? 'USB: 已连接' : 'USB: 未接主机';
+ pu.className = 'pill ' + (m ? 'ok' : 'warn');
+}
+async function api(url, method = 'GET', body = null, ms = 4000) {
+ const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+ try {
+  const opt = { method, signal: c.signal, cache: 'no-store' };
+  if (body !== null) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return await r.json();
+ } finally { clearTimeout(t); }
+}
+const fwLvl = (s) => /^\s*E\s*\(/.test(s) ? 'err' : /^\s*W\s*\(/.test(s) ? 'warn' : /^\s*I\s*\(/.test(s) ? 'info' : 'dim';
+const matchLog = (e) => st.filter === 'UI' ? e.src === 'UI' : st.filter === 'WARN+ERR' ? (e.lv === 'warn' || e.lv === 'err') : true;
+function mkLogRow(e) {
+ const r = document.createElement('div');
+ r.className = 'll ' + ((e.src === 'UI' && e.lv !== 'err' && e.lv !== 'warn') ? 'lv-ui' : `lv-${e.lv}`);
+ const m = document.createElement('span');
+ m.className = 'lm';
+ m.textContent = e.pre;
+ r.append(m, document.createTextNode(e.txt));
+ return r;
+}
+function redrawLogs() {
+ const f = document.createDocumentFragment();
+ for (const e of st.logs) if (matchLog(e)) f.appendChild(mkLogRow(e));
+ logEl.textContent = '';
+ logEl.appendChild(f);
+ if ($('chk-log-autoscroll').checked) logEl.scrollTop = logEl.scrollHeight;
+}
+function pushLog(e) {
+ st.logs.push(e);
+ if (st.logs.length > st.maxLogs) { st.logs.splice(0, st.logs.length - st.maxLogs); redrawLogs(); return; }
+ if (matchLog(e)) {
+  logEl.appendChild(mkLogRow(e));
+  if ($('chk-log-autoscroll').checked) logEl.scrollTop = logEl.scrollHeight;
+ }
+}
+const logUI = (txt, lv = 'ui') => pushLog({ src: 'UI', lv, pre: `[UI ${new Date().toTimeString().slice(0, 8)}]`, txt });
+function stopSnap() { if (st.snapTid) { clearTimeout(st.snapTid); st.snapTid = null; } }
+function nextSnap(ms = 220) {
+ if (st.mode !== 'snapshot') return;
+ stopSnap();
+ st.snapTid = setTimeout(() => { if (st.mode === 'snapshot') vid.src = `/api/v1/capture?t=${Date.now()}`; }, ms);
+}
+function setStreamMode(m, manual = false) {
+ st.mode = m;
+ st.streamErr = false;
+ stopSnap();
+ $('btn-mode-stream').classList.toggle('active', m === 'stream');
+ $('btn-mode-snap').classList.toggle('active', m === 'snapshot');
+ ban.classList.remove('show');
+ vid.src = m === 'stream' ? `/api/v1/stream?t=${Date.now()}` : `/api/v1/capture?t=${Date.now()}`;
+ if (manual) logUI(m === 'stream' ? '切换实时流 (/api/v1/stream)' : '切换快照轮询 (/api/v1/capture)');
+}
+vid.addEventListener('load', () => {
+ st.streamErr = false;
+ ban.classList.remove('show');
+ if (st.mode === 'snapshot') nextSnap(220);
+});
+vid.addEventListener('error', () => {
+ st.streamErr = true;
+ banMsg.textContent = st.mode === 'snapshot'
+  ? '快照暂不可用，自动重试中...'
+  : '当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动开启实时画面';
+ ban.classList.add('show');
+ if (st.mode === 'snapshot') nextSnap(1200);
+});
+$('btn-mode-stream').onclick = () => setStreamMode('stream', true);
+$('btn-mode-snap').onclick = () => setStreamMode('snapshot', true);
+$('btn-reconnect').onclick = () => { logUI(`重连视频 (${st.mode})`); setStreamMode(st.mode); };
+$('sel-edid').onchange = async () => {
+ const profile = $('sel-edid').value;
+ logUI(`切换 EDID 至 ${profile} 并重握手 HPD...`);
+ try {
+  const r = await api('/api/v1/video/config', 'POST', { edid_profile: profile }, 4000);
+  logUI(`EDID 已切换: ${r.edid_profile || profile}，等待目标主机输出视频信号...`);
+  pollStatus();
+  setTimeout(() => { pollStatus(); setStreamMode(st.mode); }, 1800);
+ } catch (e) { logUI(`切换 EDID 失败: ${e.message}`, 'err'); }
+};
+$('btn-hpd-pulse').onclick = async () => {
+ logUI('触发 HDMI HPD 热插拔重握手...');
+ try {
+  await api('/api/v1/video/config', 'POST', { hotplug: true }, 4000);
+  logUI('HDMI HPD 热插拔脉冲已发送，等待目标主机重读 EDID...');
+  pollStatus();
+  setTimeout(() => { pollStatus(); setStreamMode(st.mode); }, 1800);
+ } catch (e) { logUI(`HPD 热插拔失败: ${e.message}`, 'err'); }
+};
+$('btn-usb-reattach').onclick = async () => {
+ logUI('触发 USB HID 主动 SE0 热插拔重枚举...');
+ try {
+  await api('/api/v1/video/config', 'POST', { usb_reattach: true }, 4000);
+  logUI('USB HID 热插拔脉冲已发送（拉低 D+/D- 1秒），等待目标主机重新枚举...');
+  pollStatus();
+  setTimeout(pollStatus, 1800);
+ } catch (e) { logUI(`USB 热插拔失败: ${e.message}`, 'err'); }
+};
+$('btn-banner-retry').onmousedown = (e) => e.stopPropagation();
+$('btn-banner-retry').onclick = (e) => { e.stopPropagation(); setStreamMode(st.mode); };
+$('btn-fit').onclick = () => {
+ st.fit = !st.fit;
+ vp.classList.toggle('actual', !st.fit);
+ $('btn-fit').textContent = st.fit ? '适应窗口 Fit' : '原始尺寸 1:1';
+ $('btn-fit').classList.toggle('active', !st.fit);
+};
+$('btn-fullscreen').onclick = () => {
+ if (!document.fullscreenElement) vp.requestFullscreen?.().catch(() => {});
+ else document.exitFullscreen?.().catch(() => {});
+};
+function getRes() {
+ if (st.detW > 64 && st.detH > 64) return { sw: st.detW, sh: st.detH };
+ if (vid.naturalWidth > 64 && vid.naturalHeight > 64) return { sw: vid.naturalWidth, sh: vid.naturalHeight };
+ if (st.lastW > 64 && st.lastH > 64) return { sw: st.lastW, sh: st.lastH };
+ return { sw: 1280, sh: 720 };
+}
+function mapPt(cx, cy) {
+ const { sw, sh } = getRes(), r = vid.getBoundingClientRect(), vr = vp.getBoundingClientRect();
+ const rawLx = cx - vr.left, rawLy = cy - vr.top;
+ const noVideo = r.width <= 0 || r.height <= 0 || ban.classList.contains('show') ||
+  (vid.naturalWidth <= 64 && st.detW <= 64 && st.lastW <= 64);
+ if (noVideo) {
+  const inBox = vr.width > 0 && vr.height > 0 && rawLx >= 0 && rawLx <= vr.width && rawLy >= 0 && rawLy <= vr.height;
+  const nx = inBox ? Math.max(0, Math.min(sw, Math.round((rawLx / vr.width) * sw))) : 0;
+  const ny = inBox ? Math.max(0, Math.min(sh, Math.round((rawLy / vr.height) * sh))) : 0;
+  return {
+   x: nx, y: ny, sw, sh,
+   lx: Math.max(0, Math.min(vr.width, rawLx)),
+   ly: Math.max(0, Math.min(vr.height, rawLy)),
+   inside: inBox && st.usbMounted === true
+  };
+ }
+ let rw = r.width, rh = r.height, ox = 0, oy = 0;
+ if (st.fit && !vp.classList.contains('actual')) {
+  const iw = vid.naturalWidth > 64 ? vid.naturalWidth : sw;
+  const ih = vid.naturalHeight > 64 ? vid.naturalHeight : sh;
+  const ia = iw / ih, ba = r.width / r.height;
+  if (ba > ia) { rw = rh * ia; ox = (r.width - rw) / 2; }
+  else { rh = rw / ia; oy = (r.height - rh) / 2; }
+ }
+ const rx = cx - r.left - ox, ry = cy - r.top - oy;
+ const inside = rx >= 0 && rx <= rw && ry >= 0 && ry <= rh;
+ const x = Math.max(0, Math.min(sw, Math.round((rx / rw) * sw)));
+ const y = Math.max(0, Math.min(sh, Math.round((ry / rh) * sh)));
+ const minLx = r.left + ox - vr.left, maxLx = minLx + rw;
+ const minLy = r.top + oy - vr.top, maxLy = minLy + rh;
+ return {
+  x, y, sw, sh, inside,
+  lx: Math.max(minLx, Math.min(maxLx, rawLx)),
+  ly: Math.max(minLy, Math.min(maxLy, rawLy))
+ };
+}
+function pulse(lx, ly) {
+ clickDot.style.left = `${lx}px`; clickDot.style.top = `${ly}px`;
+ clickDot.style.opacity = '1'; clickDot.style.transform = 'scale(1)';
+ requestAnimationFrame(() => { clickDot.style.opacity = '0'; clickDot.style.transform = 'scale(1.6)'; });
+}
+async function sendMouse(p, quiet = false) {
+ try {
+  const r = await api('/api/v1/hid/mouse', 'POST', p, 3500);
+  if (typeof r?.usb_mounted === 'boolean') setUsbMounted(r.usb_mounted);
+  if (!quiet) {
+   const msg = p.action === 'drag' ? `Mouse drag (${p.button}) (${p.x},${p.y})->(${p.x2},${p.y2})` : `Mouse ${p.action} (${p.button || 'left'}) @ (${p.x},${p.y})`;
+   if (st.usbMounted === false) logUI(`${msg} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
+   else logUI(msg);
+  }
+ } catch (e) {
+  if (!quiet || Date.now() - st.hidErrTs > 2500) {
+   st.hidErrTs = Date.now();
+   logUI(`鼠标指令失败 (${p.action}): ${e.message}`, 'err');
+  }
+ }
+}
+vp.addEventListener('contextmenu', (e) => e.preventDefault());
+vp.addEventListener('mousedown', (e) => {
+ if (e.target.closest('button')) return;
+ e.preventDefault();
+ vp.focus({ preventScroll: true });
+ const pt = mapPt(e.clientX, e.clientY);
+ if (!pt.inside) return;
+ st.drag = { btn: e.button === 1 ? 'middle' : e.button === 2 ? 'right' : 'left', code: e.button, cx: e.clientX, cy: e.clientY, lx: pt.lx, ly: pt.ly, x: pt.x, y: pt.y, moved: false };
+});
+window.addEventListener('mousemove', (e) => {
+ const vr = vp.getBoundingClientRect();
+ const inVp = e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom;
+ if (!inVp && !st.drag) { vp.style.cursor = 'default'; return; }
+ const pt = mapPt(e.clientX, e.clientY);
+ vp.style.cursor = (pt.inside || st.drag) ? 'crosshair' : 'default';
+ coordEl.textContent = (pt.inside || st.drag) ? `X: ${pt.x}, Y: ${pt.y} (${pt.sw}×${pt.sh})` : `X: --, Y: -- (${pt.sw}×${pt.sh})`;
+ if (st.drag) {
+  if (Math.hypot(e.clientX - st.drag.cx, e.clientY - st.drag.cy) > 4) {
+   st.drag.moved = true;
+   dragBox.style.display = 'block';
+   dragBox.style.left = `${Math.min(st.drag.lx, pt.lx)}px`;
+   dragBox.style.top = `${Math.min(st.drag.ly, pt.ly)}px`;
+   dragBox.style.width = `${Math.abs(pt.lx - st.drag.lx)}px`;
+   dragBox.style.height = `${Math.abs(pt.ly - st.drag.ly)}px`;
+  }
+  return;
+ }
+ if (st.hover && pt.inside) {
+  const now = performance.now();
+  if (now - st.hoverTs >= 80) {
+   st.hoverTs = now;
+   sendMouse({ mode: 'absolute', action: 'move', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left' }, true);
+  }
+ }
+});
+window.addEventListener('mouseup', (e) => {
+ if (!st.drag) return;
+ const d = st.drag; st.drag = null; dragBox.style.display = 'none';
+ const pt = mapPt(e.clientX, e.clientY);
+ if (d.moved) {
+  sendMouse({ mode: 'absolute', action: 'drag', x: d.x, y: d.y, x2: pt.x, y2: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: d.btn });
+ } else {
+  if (!pt.inside) return;
+  pulse(pt.lx, pt.ly);
+  sendMouse({ mode: 'absolute', action: 'click', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: d.btn });
+ }
+});
+vp.addEventListener('dblclick', (e) => {
+ if (e.target.closest('button')) return;
+ e.preventDefault();
+});
+vp.addEventListener('wheel', (e) => {
+ if (e.deltaY === 0) return;
+ const pt = mapPt(e.clientX, e.clientY);
+ if (!pt.inside) return;
+ e.preventDefault();
+ const delta = Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 90));
+ const wheel = Math.max(-10, Math.min(10, -delta));
+ sendMouse({ mode: 'absolute', action: 'scroll', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left', wheel }, true);
+}, { passive: false });
+$('chk-hover-sync').onchange = (e) => { st.hover = e.target.checked; logUI(`实时光标跟随: ${st.hover ? '开启' : '关闭'}`); };
+const KMAP = {
+ Enter: 'Enter', Escape: 'Escape', Backspace: 'Backspace', Tab: 'Tab',
+ CapsLock: 'CapsLock', NumLock: 'NumLock', ScrollLock: 'ScrollLock',
+ PrintScreen: 'PrintScreen', Pause: 'Pause', ContextMenu: 'ContextMenu',
+ ' ': 'Space', Spacebar: 'Space', Delete: 'Delete', Insert: 'Insert',
+ Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+ ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+ F1: 'F1', F2: 'F2', F3: 'F3', F4: 'F4', F5: 'F5', F6: 'F6',
+ F7: 'F7', F8: 'F8', F9: 'F9', F10: 'F10', F11: 'F11', F12: 'F12'
+};
+const PHID = {
+ '-': 0x2d, '_': 0x2d, '=': 0x2e, '+': 0x2e, '[': 0x2f, '{': 0x2f, ']': 0x30, '}': 0x30,
+ '\\': 0x31, '|': 0x31, ';': 0x33, ':': 0x33, "'": 0x34, '"': 0x34, '`': 0x35, '~': 0x35,
+ ',': 0x36, '<': 0x36, '.': 0x37, '>': 0x37, '/': 0x38, '?': 0x38
+};
+function applyLeds(leds) {
+ if (!leds) return;
+ $('led-num').classList.toggle('on', !!leds.num_lock);
+ $('led-caps').classList.toggle('on', !!leds.caps_lock);
+ $('led-scrl').classList.toggle('on', !!leds.scroll_lock);
+}
+async function sendKbd(p, lbl = '', quiet = false) {
+ st.kbdBusy++;
+ try {
+  const r = await api('/api/v1/hid/keyboard', 'POST', p, 5000);
+  if (typeof r?.usb_mounted === 'boolean') setUsbMounted(r.usb_mounted);
+  if (r && r.leds) {
+   st.ledTs = Date.now();
+   applyLeds(r.leds);
+  }
+  if (lbl) {
+   if (st.usbMounted === false) logUI(`Keyboard: ${lbl} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
+   else logUI(`Keyboard: ${lbl}`);
+  } else if (!quiet && st.usbMounted === false && Date.now() - st.usbWarnTs > 2500) {
+   st.usbWarnTs = Date.now();
+   logUI(`Keyboard: ${p.key || p.action} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
+  }
+ } catch (e) {
+  if (!quiet || Date.now() - st.hidErrTs > 2500) {
+   st.hidErrTs = Date.now();
+   logUI(`键盘指令失败: ${e.message}`, 'err');
+  }
+ } finally {
+  st.kbdBusy = Math.max(0, st.kbdBusy - 1);
+ }
+}
+function updKbdHint() {
+ const foc = document.activeElement === vp;
+ vp.classList.toggle('kbd-on', st.kbd);
+ $('btn-kbd-capture').classList.toggle('active', st.kbd);
+ $('btn-kbd-capture').textContent = `⌨ 捕获键盘输入: ${st.kbd ? '开启' : '关闭'}`;
+ $('vp-focus-hint').textContent = st.kbd
+  ? (foc ? '● 键盘捕获生效中 (按键直通远程主机)' : '点击视频画面聚焦后即可捕获键盘按键')
+  : '键盘自动捕获已关闭 (可使用快捷按键或文本输入)';
+}
+for (const [id, key] of [['led-num', 'NumLock'], ['led-caps', 'CapsLock'], ['led-scrl', 'ScrollLock']]) {
+ const el = $(id);
+ el.onmousedown = (e) => e.preventDefault();
+ el.onclick = () => {
+  if (st.kbd) vp.focus({ preventScroll: true });
+  sendKbd({ action: 'press', key, modifiers: [] }, key);
+ };
+}
+$('btn-kbd-capture').onclick = () => { st.kbd = !st.kbd; if (st.kbd) vp.focus({ preventScroll: true }); updKbdHint(); logUI(`捕获键盘输入: ${st.kbd ? '开启' : '关闭'}`); };
+vp.addEventListener('focus', updKbdHint);
+vp.addEventListener('blur', updKbdHint);
+vp.addEventListener('keydown', (ev) => {
+ if (!st.kbd) return;
+ if (ev.code === 'CapsLock' || ev.key === 'CapsLock') {
+  ev.preventDefault();
+  if (ev.repeat) return;
+  st.capsDownSeen = true;
+  st.capsDownMod = !!ev.getModifierState?.('CapsLock');
+  sendKbd({ action: 'press', key: 'CapsLock', modifiers: [] }, 'CapsLock');
+  return;
+ }
+ if ((ev.key === 'NumLock' || ev.key === 'ScrollLock') && ev.repeat) { ev.preventDefault(); return; }
+ if (ev.key === 'Control' || ev.key === 'Shift' || ev.key === 'Alt' || ev.key === 'Meta') { ev.preventDefault(); return; }
+ const mods = [];
+ if (ev.ctrlKey) mods.push('ctrl');
+ if (ev.shiftKey) mods.push('shift');
+ if (ev.altKey) mods.push('alt');
+ if (ev.metaKey) mods.push('gui');
+ if (KMAP[ev.key]) { ev.preventDefault(); sendKbd({ action: 'press', key: KMAP[ev.key], modifiers: mods }); return; }
+ if (ev.key.length === 1 && /^[a-zA-Z0-9]$/.test(ev.key)) { ev.preventDefault(); sendKbd({ action: 'press', key: ev.key.toLowerCase(), modifiers: mods }); return; }
+ if (ev.key.length === 1) {
+  const c = ev.key.charCodeAt(0);
+  if (c >= 0x21 && c <= 0x7e) {
+   ev.preventDefault();
+   if (!ev.ctrlKey && !ev.altKey && !ev.metaKey) sendKbd({ action: 'type', text: ev.key, delay_ms: 5 });
+   else if (PHID[ev.key]) sendKbd({ action: 'press', key: PHID[ev.key], modifiers: mods });
+  }
+ }
+});
+vp.addEventListener('keyup', (ev) => {
+ if (!st.kbd) return;
+ if (ev.code === 'CapsLock' || ev.key === 'CapsLock') {
+  ev.preventDefault();
+  const mod = !!ev.getModifierState?.('CapsLock');
+  const shouldToggleOff = isMac && !mod && !(st.capsDownSeen && !st.capsDownMod);
+  st.capsDownSeen = false;
+  if (shouldToggleOff) sendKbd({ action: 'press', key: 'CapsLock', modifiers: [] }, 'CapsLock');
+ }
+});
+$('shortcut-bar').onmousedown = (e) => { if (e.target.closest('button[data-kind]')) e.preventDefault(); };
+$('shortcut-bar').onclick = (e) => {
+ const b = e.target.closest('button[data-kind]');
+ if (!b) return;
+ if (st.kbd) vp.focus({ preventScroll: true });
+ const k = b.dataset.kind, lbl = b.textContent.trim();
+ if (k === 'press') sendKbd({ action: 'press', key: b.dataset.key, modifiers: [] }, lbl);
+ else if (k === 'win') sendKbd({ action: 'press', key: 'win', modifiers: ['gui'] }, 'Win');
+ else if (k === 'hotkey') sendKbd({ action: 'hotkey', keys: b.dataset.keys.split(',') }, lbl);
+};
+function stopBiosSpam(manual = false) {
+ if (st.spamTid) { clearInterval(st.spamTid); st.spamTid = null; }
+ const btn = $('btn-bios-spam');
+ btn.className = 'btn warn sm';
+ btn.textContent = '⚡ 连发 10s (进 BIOS)';
+ $('spam-key').disabled = false;
+ logUI(manual ? `已停止 BIOS 连发 (${st.spamKey})` : `BIOS 连发已完成 (${st.spamKey}, 10s)`);
+}
+$('btn-bios-spam').onclick = () => {
+ if (st.spamTid) { stopBiosSpam(true); return; }
+ const selectedKey = $('spam-key').value;
+ st.spamKey = selectedKey;
+ st.spamEnd = Date.now() + 10000;
+ $('spam-key').disabled = true;
+ const btn = $('btn-bios-spam');
+ btn.className = 'btn danger sm';
+ btn.textContent = '⏹ 停止连发 (10s)';
+ logUI(
+  `BIOS 开机连发已启动: ${selectedKey} (每 250ms 一次 · 10s)${st.usbMounted === false ? ' -> 提示: USB OTG 口尚未接入目标主板' : ''}`,
+  st.usbMounted === false ? 'warn' : 'ui'
+ );
+ const tick = async () => {
+  const rem = st.spamEnd - Date.now();
+  if (rem <= 0) { stopBiosSpam(false); return; }
+  btn.textContent = `⏹ 停止连发 (${Math.ceil(rem / 1000)}s)`;
+  if (st.spamBusy) return;
+  st.spamBusy = true;
+  try { await sendKbd({ action: 'press', key: selectedKey, modifiers: [] }, '', true); }
+  finally { st.spamBusy = false; }
+ };
+ tick();
+ st.spamTid = setInterval(tick, 250);
+};
+$('btn-type-send').onclick = () => {
+ const raw = $('type-input').value, ent = $('chk-type-enter').checked;
+ const str = ent ? `${raw}\n` : raw;
+ if (str) sendKbd({ action: 'type', text: str, delay_ms: 10 }, `发送文本 (${raw.length} 字符${ent ? ' + Enter' : ''})`);
+};
+async function sendAtx(action, lbl) {
+ try {
+  const r = await api('/api/v1/atx/power', 'POST', { action }, 8000);
+  logUI(`ATX [${lbl}] 完成 (${r.power_state || 'ok'})`);
+  pollStatus();
+ } catch (e) { logUI(`ATX [${lbl}] 失败: ${e.message}`, 'err'); }
+}
+$('btn-atx-on').onclick = () => sendAtx('on', '开机 on');
+$('btn-atx-click').onclick = () => sendAtx('click', '短按电源 click');
+$('btn-atx-hold').onclick = () => { if (confirm('确认执行【强制关机 5s (Hold)】？未保存数据可能丢失。')) sendAtx('hold', '强制关机 5s hold'); };
+$('btn-atx-cycle').onclick = () => { if (confirm('确认执行【断电重启 (Cycle)】？目标主机将强制断电并重启。')) sendAtx('cycle', '断电重启 cycle'); };
+$('btn-atx-reset').onclick = async () => {
+ try { await api('/api/v1/atx/reset', 'POST', { action: 'pulse', duration_ms: 500 }, 5000); logUI('ATX Reset 复位脉冲 (500ms) 已发送'); pollStatus(); }
+ catch (e) { logUI(`ATX Reset 失败: ${e.message}`, 'err'); }
+};
+async function pollStatus() {
+ if (st.sBusy) return;
+ st.sBusy = true;
+ try {
+  const [sR, vR, aR] = await Promise.allSettled([
+   api('/api/v1/system/status', 'GET', null, 2500),
+   api('/api/v1/video/status', 'GET', null, 2500),
+   api('/api/v1/atx/status', 'GET', null, 2500)
+  ]);
+  const ok = sR.status === 'fulfilled' || vR.status === 'fulfilled' || aR.status === 'fulfilled';
+  $('pill-conn').className = `pill ${ok ? 'ok' : 'err'}`;
+  $('dot-conn').className = `dot ${ok ? 'on' : 'err'}`;
+  $('txt-conn').textContent = ok ? '在线 Online' : '离线 Offline';
+  if (sR.status === 'fulfilled' && sR.value) {
+   const s = sR.value;
+   $('st-device').textContent = s.device || 'ESP32-P4';
+   $('st-mcu-uptime').textContent = fmtDur(s.uptime_sec);
+   $('st-heap').textContent = fmtMem(s.free_heap);
+   $('st-psram').textContent = fmtMem(s.free_psram);
+   $('st-iram').textContent = fmtMem(s.free_internal_heap);
+   if (typeof s.usb_mounted === 'boolean') setUsbMounted(s.usb_mounted);
+   if (s.leds && st.kbdBusy === 0 && Date.now() - st.ledTs > 500) applyLeds(s.leds);
+  }
+  if (aR.status === 'fulfilled' && aR.value) {
+   const a = aR.value, rawPs = String(a.power_state || 'unknown').toLowerCase(), disc = a.connected === false || rawPs === 'disconnected';
+   if (disc) {
+    $('atx-state-badge').textContent = '未连接 (N/C)';
+    $('atx-state-badge').className = 'pbadge';
+    $('pill-atx').textContent = 'ATX: 未连接';
+    $('pill-atx').className = 'pill';
+    $('led-pwr').className = 'dot';
+    $('led-hdd').className = 'dot';
+    $('atx-uptime').textContent = '-- (ATX 未接入)';
+   } else {
+    const ps = rawPs.toUpperCase();
+    $('atx-state-badge').textContent = ps;
+    $('atx-state-badge').className = 'pbadge ' + (ps === 'ON' ? 'on' : ps === 'SLEEP' ? 'sleep' : '');
+    $('pill-atx').textContent = `ATX: ${ps}`;
+    $('pill-atx').className = 'pill ' + (ps === 'ON' ? 'ok' : ps === 'SLEEP' ? 'warn' : '');
+    $('led-pwr').className = `dot ${a.pwr_led ? 'on' : ''}`;
+    $('led-hdd').className = `dot ${a.hdd_led ? 'warn' : ''}`;
+    $('atx-uptime').textContent = `${fmtDur(a.uptime_seconds)} (${a.uptime_seconds ?? 0}s)`;
+   }
+  }
+  if (vR.status === 'fulfilled' && vR.value) {
+   const v = vR.value, mode = v.is_hdmi ? 'HDMI' : 'DVI';
+   if (v.edid_profile && document.activeElement !== $('sel-edid')) $('sel-edid').value = v.edid_profile;
+   $('sig-5v').className = `sig ${v.ddc5v_present ? 'ok' : ''}`;
+   $('sig-tmds').className = `sig ${v.tmds_clock_locked ? 'ok' : ''}`;
+   $('sig-sync').className = `sig ${v.video_sync_locked ? 'ok' : ''}`;
+   $('sig-mode').textContent = mode;
+   $('sig-mode').className = `sig ${v.video_sync_locked ? 'info' : ''}`;
+   const dr = v.detected_resolution || {}, rw = dr.width || 0, rh = dr.height || 0;
+   const prevW = st.lastW, prevH = st.lastH;
+   st.detW = rw; st.detH = rh;
+   if (rw > 0 && rh > 0) {
+    st.lastW = rw; st.lastH = rh;
+    if (coordEl.textContent.startsWith('X: --')) coordEl.textContent = `X: --, Y: -- (${rw}×${rh})`;
+   }
+   $('st-res').textContent = (rw > 0 && rh > 0) ? `${rw}×${rh}${dr.interlaced ? 'i' : 'p'}` : '未锁定 (No Lock)';
+   const ss = v.stream_stats || {};
+   const fps = typeof ss.current_fps === 'number' ? Number(ss.current_fps).toFixed(1) : '--';
+   $('st-fps').textContent = `${fps} fps`;
+   $('st-frames').textContent = `${ss.frames_captured ?? 0} / ${ss.frames_encoded ?? 0} / ${ss.frames_dropped ?? 0}`;
+   $('st-enc-ms').textContent = typeof ss.avg_encode_time_ms === 'number' ? `${Number(ss.avg_encode_time_ms).toFixed(1)} ms` : '--';
+   $('st-frame-kb').textContent = typeof ss.last_frame_size === 'number' ? `${(ss.last_frame_size / 1024).toFixed(1)} KB` : '--';
+   $('pill-video').textContent = (rw > 0 && rh > 0) ? `${mode} ${rw}×${rh}` : 'HDMI: 无信号';
+   $('pill-video').className = `pill ${v.video_sync_locked ? 'ok' : ''}`;
+   $('pill-fps').textContent = `${fps} FPS`;
+   if (!v.video_sync_locked) {
+    if (!st.noSigSince) st.noSigSince = Date.now();
+   } else if (ss.frames_encoded > 0) {
+    const longOutage = st.noSigSince > 0 && (Date.now() - st.noSigSince > 3500);
+    const resChanged = prevW > 0 && prevH > 0 && rw > 0 && rh > 0 && (rw !== prevW || rh !== prevH);
+    st.noSigSince = 0;
+    if (resChanged) {
+     logUI(`检测到分辨率切换为 ${rw}×${rh}，自动刷新视频流`);
+     setStreamMode(st.mode);
+    } else if (st.mode === 'stream' && (st.streamErr || longOutage)) {
+     logUI('检测到 HDMI 视频信号已锁定，自动开启实时画面');
+     setStreamMode('stream');
+    }
+   }
+  }
+  $('poll-ts').textContent = new Date().toTimeString().slice(0, 8);
+ } finally { st.sBusy = false; }
+}
+async function pollLogs() {
+ if (st.lBusy) return;
+ st.lBusy = true;
+ try {
+  const d = await api(`/api/v1/logs?since=${st.nextSeq}`, 'GET', null, 1400);
+  if (d && Array.isArray(d.logs)) {
+   for (const it of d.logs) {
+    const ln = String(it.line || '').replace(/\x1b\[[0-9;]*m/g, '').replace(/[\r\n]+$/, '');
+    if (ln) pushLog({ src: 'FW', lv: fwLvl(ln), pre: `#${it.seq} `, txt: ln });
+   }
+  }
+  if (d && typeof d.next_seq === 'number') st.nextSeq = d.next_seq;
+  if (d && typeof d.dropped === 'number') st.dropped = d.dropped;
+  $('log-stat-pill').textContent = st.dropped > 0 ? `seq: ${st.nextSeq} · dropped: ${st.dropped}` : `seq: ${st.nextSeq}`;
+ } catch (_) {} finally { st.lBusy = false; }
+}
+document.querySelectorAll('[data-log-filter]').forEach((b) => {
+ b.onclick = () => {
+  st.filter = b.dataset.logFilter;
+  document.querySelectorAll('[data-log-filter]').forEach((x) => x.classList.toggle('active', x === b));
+  redrawLogs();
+ };
+});
+$('btn-log-clear').onclick = () => { st.logs = []; logEl.textContent = ''; };
+logUI('ESPCUA Web KVM 管理终端已就绪 (Console Ready)');
+updKbdHint();
+pollStatus();
+pollLogs();
+setInterval(pollStatus, 2000);
+setInterval(pollLogs, 1500);
+})();
+</script>
+</body>
+</html>

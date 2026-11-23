@@ -1,0 +1,4 @@
+# Copy this file to sdkconfig.local (git-ignored) to configure local Wi-Fi credentials.
+# ESP-IDF automatically loads sdkconfig.local on top of sdkconfig.defaults.
+CONFIG_KVM_WIFI_SSID="your-wifi-ssid"
+CONFIG_KVM_WIFI_PASSWORD="your-wifi-password"
