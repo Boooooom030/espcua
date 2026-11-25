@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "espcua"
-version = "1.0.0"
-description = "Host Adapter and CUA-Driver Bridge for ESP32-P4 IP-KVM"
+version = "1.1.0"
+description = "Host Adapter, Repo-Level MCP Server, and CUA-Driver Bridge for ESP32-P4 IP-KVM"
 authors = [{name = "Zhihan Zheng"}]
 license = {text = "MIT"}
 requires-python = ">=3.8"
@@ -22,6 +22,7 @@ Repository = "https://github.com/chnzzh/espcua-driver.git"
 
 [project.scripts]
 espcua-driver = "espcua.cli:main"
+espcua-mcp = "espcua.mcp_server:main"
 
 [tool.setuptools.packages.find]
 include = ["espcua*"]

@@ -246,16 +246,19 @@ static const uint8_t s_edid_1024x768[256] = {
 
 static i2c_port_t s_i2c_port = I2C_NUM_0;
 static uint8_t s_i2c_addr = C790_DEFAULT_I2C_ADDR;
-static bool s_initialized = false;
+static gpio_num_t s_sda_pin = GPIO_NUM_NC;
+static gpio_num_t s_scl_pin = GPIO_NUM_NC;
+static bool s_i2c_installed = false;
+static volatile bool s_initialized = false;
 static SemaphoreHandle_t s_c790_mutex = NULL;
 static bool s_analog_on = false;
 static bool s_edid_readback_ok = false;
 static uint16_t s_fifo_set = 374;
-static const char *s_edid_profile = "720p";
+static const char * volatile s_edid_profile = "720p";
 
 static bool c790_lock(uint32_t timeout_ms)
 {
-    if (!s_c790_mutex) return true;
+    if (!s_c790_mutex) return false;
     return xSemaphoreTakeRecursive(s_c790_mutex, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
 }
 
@@ -264,6 +267,11 @@ static void c790_unlock(void)
     if (s_c790_mutex) {
         xSemaphoreGiveRecursive(s_c790_mutex);
     }
+}
+
+bool c790_is_initialized(void)
+{
+    return __atomic_load_n(&s_initialized, __ATOMIC_ACQUIRE);
 }
 
 // Low-level register access helpers
@@ -276,6 +284,7 @@ static esp_err_t tc_write8(uint16_t reg, uint8_t val)
         val
     };
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, buf, sizeof(buf), true);
@@ -294,6 +303,7 @@ static esp_err_t tc_write16(uint16_t reg, uint16_t val)
         (uint8_t)(val >> 8)
     };
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, buf, sizeof(buf), true);
@@ -314,6 +324,7 @@ static esp_err_t tc_write32(uint16_t reg, uint32_t val)
         (uint8_t)((val >> 24) & 0xFF)
     };
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, buf, sizeof(buf), true);
@@ -329,6 +340,7 @@ static esp_err_t tc_read16(uint16_t reg, uint16_t *val)
     uint8_t data_buf[2] = { 0 };
 
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, reg_buf, 2, true);
@@ -351,6 +363,7 @@ static esp_err_t tc_read32(uint16_t reg, uint32_t *val)
     uint8_t data_buf[4] = { 0 };
 
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, reg_buf, 2, true);
@@ -376,6 +389,7 @@ static esp_err_t tc_read8(uint16_t reg, uint8_t *val)
     uint8_t data = 0;
 
     i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+    if (!cmd) return ESP_ERR_NO_MEM;
     i2c_master_start(cmd);
     i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
     i2c_master_write(cmd, reg_buf, 2, true);
@@ -569,7 +583,7 @@ esp_err_t c790_soft_reset(void)
 
 esp_err_t c790_program_edid(const uint8_t *edid_bytes, size_t length)
 {
-    if (!edid_bytes || length == 0 || length > 256) {
+    if (!edid_bytes || (length != 128 && length != 256)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -620,6 +634,10 @@ esp_err_t c790_program_edid(const uint8_t *edid_bytes, size_t length)
         memcpy(buf + 2, edid_bytes + offset, chunk);
 
         i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+        if (!cmd) {
+            c790_unlock();
+            return ESP_ERR_NO_MEM;
+        }
         i2c_master_start(cmd);
         i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
         i2c_master_write(cmd, buf, chunk + 2, true);
@@ -641,6 +659,10 @@ esp_err_t c790_program_edid(const uint8_t *edid_bytes, size_t length)
         uint8_t reg_buf[2] = { (uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF) };
 
         i2c_cmd_handle_t cmd = i2c_cmd_link_create();
+        if (!cmd) {
+            c790_unlock();
+            return ESP_ERR_NO_MEM;
+        }
         i2c_master_start(cmd);
         i2c_master_write_byte(cmd, (s_i2c_addr << 1) | I2C_MASTER_WRITE, true);
         i2c_master_write(cmd, reg_buf, 2, true);
@@ -705,8 +727,8 @@ esp_err_t c790_get_cable_status(c790_cable_status_t *status)
 {
     if (!status) return ESP_ERR_INVALID_ARG;
     memset(status, 0, sizeof(*status));
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (!c790_lock(200)) return ESP_ERR_TIMEOUT;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
+    if (!c790_lock(900)) return ESP_ERR_TIMEOUT;
 
     esp_err_t ret = c790_get_cable_status_unlocked(status);
     c790_unlock();
@@ -719,8 +741,8 @@ esp_err_t c790_get_detected_resolution(uint16_t *width, uint16_t *height, bool *
     *width = 0;
     *height = 0;
     if (interlaced) *interlaced = false;
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (!c790_lock(200)) return ESP_ERR_TIMEOUT;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
+    if (!c790_lock(900)) return ESP_ERR_TIMEOUT;
 
     c790_cable_status_t cable = {0};
     esp_err_t ret = c790_get_cable_status_unlocked(&cable);
@@ -763,8 +785,8 @@ esp_err_t c790_get_detected_resolution(uint16_t *width, uint16_t *height, bool *
 
 esp_err_t c790_reapply_csi_stream(void)
 {
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (!c790_lock(500)) return ESP_ERR_TIMEOUT;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
+    if (!c790_lock(1000)) return ESP_ERR_TIMEOUT;
 
     ESP_LOGI(TAG, "Reapplying TC358743 CSI-2 UYVY422 stream after HDMI lock...");
     c790_enable_video_buffers(false);
@@ -791,8 +813,8 @@ esp_err_t c790_reapply_csi_stream(void)
 
 esp_err_t c790_hotplug_reset(void)
 {
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (!c790_lock(1000)) return ESP_ERR_TIMEOUT;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
+    if (!c790_lock(1500)) return ESP_ERR_TIMEOUT;
 
     ESP_LOGI(TAG, "Performing HDMI HPD hotplug reset (600 ms low pulse)...");
     c790_enable_video_buffers(false);
@@ -835,7 +857,7 @@ esp_err_t c790_set_edid_profile(const char *profile)
         return ESP_ERR_INVALID_ARG;
     }
 
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
     if (!c790_lock(1500)) return ESP_ERR_TIMEOUT;
 
     ESP_LOGI(TAG, "Switching EDID profile to '%s'...", canon);
@@ -845,7 +867,7 @@ esp_err_t c790_set_edid_profile(const char *profile)
 
     esp_err_t ret = c790_program_edid(edid_ptr, 256);
     if (ret == ESP_OK) {
-        s_edid_profile = canon;
+        __atomic_store_n(&s_edid_profile, canon, __ATOMIC_RELEASE);
     }
 
     vTaskDelay(pdMS_TO_TICKS(550));
@@ -865,7 +887,7 @@ esp_err_t c790_set_edid_profile(const char *profile)
 
 const char *c790_get_edid_profile(void)
 {
-    return s_edid_profile;
+    return __atomic_load_n(&s_edid_profile, __ATOMIC_ACQUIRE);
 }
 
 static bool c790_ksv_nonzero_unlocked(uint16_t base_reg)
@@ -883,8 +905,8 @@ esp_err_t c790_get_diagnostics(c790_diag_t *diag)
 {
     if (!diag) return ESP_ERR_INVALID_ARG;
     memset(diag, 0, sizeof(*diag));
-    if (!s_initialized) return ESP_ERR_INVALID_STATE;
-    if (!c790_lock(200)) return ESP_ERR_TIMEOUT;
+    if (!c790_is_initialized()) return ESP_ERR_INVALID_STATE;
+    if (!c790_lock(900)) return ESP_ERR_TIMEOUT;
 
     uint8_t h0 = 0, h1 = 0, v0 = 0, v1 = 0;
     uint8_t ht0 = 0, ht1 = 0, vt0 = 0, vt1 = 0, fv0 = 0, fv1 = 0;
@@ -935,34 +957,59 @@ esp_err_t c790_get_diagnostics(c790_diag_t *diag)
 
 esp_err_t c790_init(i2c_port_t i2c_num, gpio_num_t sda_pin, gpio_num_t scl_pin, uint8_t i2c_addr)
 {
+    if (c790_is_initialized()) {
+        return ESP_OK;
+    }
+    if (!GPIO_IS_VALID_GPIO(sda_pin) || !GPIO_IS_VALID_GPIO(scl_pin)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
     if (!s_c790_mutex) {
         s_c790_mutex = xSemaphoreCreateRecursiveMutex();
         if (!s_c790_mutex) return ESP_ERR_NO_MEM;
     }
 
-    s_i2c_port = i2c_num;
-    s_i2c_addr = i2c_addr;
-
-    ESP_LOGI(TAG, "Configuring I2C master port %d (SDA: GPIO %d, SCL: GPIO %d, Addr: 0x%02X)...",
-             i2c_num, sda_pin, scl_pin, i2c_addr);
-
-    i2c_config_t conf = {
-        .mode = I2C_MODE_MASTER,
-        .sda_io_num = sda_pin,
-        .scl_io_num = scl_pin,
-        .sda_pullup_en = GPIO_PULLUP_ENABLE,
-        .scl_pullup_en = GPIO_PULLUP_ENABLE,
-        .master.clk_speed = 100000,
-    };
-
-    esp_err_t ret = i2c_param_config(i2c_num, &conf);
-    if (ret != ESP_OK) return ret;
-    ret = i2c_driver_install(i2c_num, conf.mode, 0, 0, 0);
-    if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
-        return ret;
+    if (!c790_lock(2000)) return ESP_ERR_TIMEOUT;
+    if (c790_is_initialized()) {
+        c790_unlock();
+        return ESP_OK;
     }
 
-    if (!c790_lock(2000)) return ESP_ERR_TIMEOUT;
+    esp_err_t ret = ESP_OK;
+    if (!s_i2c_installed || s_i2c_port != i2c_num || s_sda_pin != sda_pin || s_scl_pin != scl_pin) {
+        ESP_LOGI(TAG, "Configuring I2C master port %d (SDA: GPIO %d, SCL: GPIO %d, Addr: 0x%02X)...",
+                 i2c_num, sda_pin, scl_pin, i2c_addr);
+
+        i2c_config_t conf = {
+            .mode = I2C_MODE_MASTER,
+            .sda_io_num = sda_pin,
+            .scl_io_num = scl_pin,
+            .sda_pullup_en = GPIO_PULLUP_ENABLE,
+            .scl_pullup_en = GPIO_PULLUP_ENABLE,
+            .master.clk_speed = 100000,
+        };
+
+        if (s_i2c_installed && s_i2c_port == i2c_num) {
+            (void)i2c_driver_delete(i2c_num);
+            s_i2c_installed = false;
+        }
+        ret = i2c_param_config(i2c_num, &conf);
+        if (ret != ESP_OK) {
+            c790_unlock();
+            return ret;
+        }
+        ret = i2c_driver_install(i2c_num, conf.mode, 0, 0, 0);
+        if (ret != ESP_OK && ret != ESP_ERR_INVALID_STATE) {
+            c790_unlock();
+            return ret;
+        }
+        s_i2c_installed = true;
+        s_sda_pin = sda_pin;
+        s_scl_pin = scl_pin;
+    }
+
+    s_i2c_port = i2c_num;
+    s_i2c_addr = i2c_addr;
 
     // 1. Identify chip (retry up to 3 times with 10ms gap)
     uint16_t chip_id = 0;
@@ -1058,7 +1105,7 @@ esp_err_t c790_init(i2c_port_t i2c_num, gpio_num_t sda_pin, gpio_num_t scl_pin, 
     s_analog_on = true;
 
     // 8. Program default 256-byte VESA + CEA-861 + HDMI VSDB EDID ("720p") with readback check
-    s_edid_profile = "720p";
+    __atomic_store_n(&s_edid_profile, "720p", __ATOMIC_RELEASE);
     c790_program_edid(s_edid_720p, sizeof(s_edid_720p));
 
     // 9. Keep video muted before PLL & CSI TX setup
@@ -1087,8 +1134,8 @@ esp_err_t c790_init(i2c_port_t i2c_num, gpio_num_t sda_pin, gpio_num_t scl_pin, 
     vTaskDelay(pdMS_TO_TICKS(50));
     ESP_ERROR_CHECK_WITHOUT_ABORT(tc_write32(TC_CSI_START, 0x00000001));
 
-    s_initialized = true;
+    __atomic_store_n(&s_initialized, true, __ATOMIC_RELEASE);
     c790_unlock();
-    ESP_LOGI(TAG, "TC358743 C790 HDMI bridge initialized successfully (EDID profile: %s)", s_edid_profile);
+    ESP_LOGI(TAG, "TC358743 C790 HDMI bridge initialized successfully (EDID profile: %s)", c790_get_edid_profile());
     return ESP_OK;
 }

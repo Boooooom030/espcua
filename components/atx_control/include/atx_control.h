@@ -19,6 +19,7 @@ extern "C" {
 #define ATX_PULSE_SHORT_MS       500
 #define ATX_PULSE_FORCE_MS       5000
 #define ATX_PULSE_RESET_MS       500
+#define ATX_PULSE_MAX_MS         10000
 
 typedef enum {
     ATX_STATE_OFF,
@@ -42,8 +43,8 @@ typedef struct {
  *
  * @param pwr_pin GPIO for Power Switch optocoupler (e.g. GPIO 20)
  * @param rst_pin GPIO for Reset Switch optocoupler (e.g. GPIO 21)
- * @param pwr_led_pin GPIO for Power LED sense input (e.g. GPIO 24)
- * @param hdd_led_pin GPIO for HDD LED sense input (e.g. GPIO 25)
+ * @param pwr_led_pin GPIO for Power LED sense input (e.g. GPIO 22)
+ * @param hdd_led_pin GPIO for HDD LED sense input (e.g. GPIO 23)
  * @return ESP_OK on success
  */
 esp_err_t atx_control_init(gpio_num_t pwr_pin, gpio_num_t rst_pin, gpio_num_t pwr_led_pin, gpio_num_t hdd_led_pin);

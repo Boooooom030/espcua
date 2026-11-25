@@ -1,0 +1,6 @@
+{
+  "host": "espcua.local",
+  "port": 80,
+  "timeout": 5.0,
+  "allow_power_control": false
+}

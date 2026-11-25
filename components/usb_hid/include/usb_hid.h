@@ -59,7 +59,7 @@ esp_err_t usb_hid_init(void);
 esp_err_t usb_hid_keyboard_press(uint8_t keycode, uint8_t modifiers, uint32_t hold_ms);
 
 /**
- * @brief Send a key down event (adds key to currently held keys).
+ * @brief Send a single-key down report (replaces active non-modifier key slots with keycode).
  *
  * @param keycode USB HID Keycode
  * @param modifiers Modifier bitmask
@@ -106,7 +106,7 @@ esp_err_t usb_hid_keyboard_hotkey(const uint8_t *keycodes, size_t count, uint8_t
 esp_err_t usb_hid_keyboard_raw(uint8_t modifiers, const uint8_t keycodes[6]);
 
 /**
- * @brief Send an absolute mouse pointer report (Report ID 2).
+ * @brief Send an absolute mouse pointer report (Interface 1, No Report ID).
  *
  * @param x Absolute X coordinate in 0..32767
  * @param y Absolute Y coordinate in 0..32767
@@ -118,7 +118,7 @@ esp_err_t usb_hid_keyboard_raw(uint8_t modifiers, const uint8_t keycodes[6]);
 esp_err_t usb_hid_mouse_absolute(uint16_t x, uint16_t y, uint8_t buttons, int8_t wheel, int8_t pan);
 
 /**
- * @brief Send a relative mouse movement report (Report ID 1).
+ * @brief Send a relative mouse movement report (Interface 2, No Report ID).
  *
  * @param dx Relative X displacement (-127..127)
  * @param dy Relative Y displacement (-127..127)

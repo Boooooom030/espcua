@@ -14,3 +14,4 @@ __pycache__/
 desktop.jpg
 dist/
 /espcua-driver/
+.espcua.local.json

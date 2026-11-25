@@ -1,4 +1,5 @@
 dependencies:
+  espressif/mdns: "^1.8.0"
   espressif/esp_wifi_remote:
     version: ">=0.10,<2.0"
     rules:

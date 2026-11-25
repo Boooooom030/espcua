@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "espcua": {
+      "command": "python3",
+      "args": [
+        ".agents/skills/espcua-driver/scripts/espcua-mcp"
+      ]
+    }
+  }
+}

@@ -1,22 +1,54 @@
 #!/usr/bin/env python3
 """Self-contained launcher for espcua-driver bundled with the skill."""
 
+from __future__ import annotations
+
 import os
 import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.realpath(__file__))
 
-for candidate in (
-    SCRIPT_DIR,
-    os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "..")),
-    os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "..", "..", "host")),
-):
-    if os.path.isdir(os.path.join(candidate, "espcua")):
-        if candidate not in sys.path:
-            sys.path.insert(0, candidate)
-        break
 
-from espcua.cli import main  # noqa: E402
+def _has_espcua_pkg(root: str) -> bool:
+    return os.path.isfile(os.path.join(root, "espcua", "__init__.py"))
+
+
+def _is_repo_pkg(root: str) -> bool:
+    return _has_espcua_pkg(root) and (
+        os.path.isfile(os.path.join(root, "pyproject.toml"))
+        or os.path.isfile(os.path.join(root, "setup.py"))
+    )
+
+
+_repo_candidates = (
+    os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "..", "..", "host")),
+    os.path.abspath(os.path.join(SCRIPT_DIR, "..", "..", "..")),
+)
+_fallback_candidates = (
+    SCRIPT_DIR,
+    os.path.expanduser(os.path.join("~", ".local", "share", "espcua-driver")),
+)
+
+for _cand in _repo_candidates:
+    if _is_repo_pkg(_cand):
+        if _cand not in sys.path:
+            sys.path.insert(0, _cand)
+        break
+else:
+    for _cand in _fallback_candidates:
+        if _has_espcua_pkg(_cand):
+            if _cand not in sys.path:
+                sys.path.insert(0, _cand)
+            break
+
+try:
+    from espcua.cli import main  # noqa: E402
+except ImportError as _exc:
+    sys.stderr.write(
+        f"Error: unable to import 'espcua' ({_exc}). "
+        "Reinstall the espcua-driver skill or run 'uv tool install espcua'.\n"
+    )
+    raise SystemExit(1)
 
 
 if __name__ == "__main__":

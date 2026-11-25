@@ -14,6 +14,7 @@
 #include "atx_control.h"
 #include "kvm_network.h"
 #include "kvm_log.h"
+#include "usb_console.h"
 
 static const char *TAG = "MAIN";
 
@@ -21,15 +22,41 @@ static void system_telemetry_task(void *pvParameters)
 {
     uint32_t unmounted_hdmi_ticks = 0;
     uint32_t hdmi_reattach_tries = 0;
+    uint32_t c790_retry_ticks = 0;
     uint32_t tick = 0;
+    c790_cable_status_t last_cable = {0};
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(2000)); // Poll HDMI wake every 2s
 
+        if (!c790_is_initialized()) {
+            if (++c790_retry_ticks >= 3) {
+                c790_retry_ticks = 0;
+                if (c790_init(I2C_NUM_0,
+                              (gpio_num_t)CONFIG_KVM_I2C_SDA_PIN,
+                              (gpio_num_t)CONFIG_KVM_I2C_SCL_PIN,
+                              C790_DEFAULT_I2C_ADDR) == ESP_OK) {
+                    ESP_LOGI(TAG, "C790 HDMI bridge initialized on dynamic retry");
+                }
+            }
+        } else {
+            c790_retry_ticks = 0;
+        }
+
         c790_cable_status_t cable = {0};
-        c790_get_cable_status(&cable);
-        usb_hid_set_host_video_present(cable.ddc5v_present || cable.tmds_clock_locked);
-        atx_set_host_alive_hint(cable.tmds_clock_locked || cable.video_sync_locked);
+        esp_err_t cable_err = c790_get_cable_status(&cable);
+        if (cable_err == ESP_OK) {
+            last_cable = cable;
+            usb_hid_set_host_video_present(cable.ddc5v_present || cable.tmds_clock_locked);
+            atx_set_host_alive_hint(cable.tmds_clock_locked || cable.video_sync_locked);
+        } else if (cable_err == ESP_ERR_TIMEOUT) {
+            // Preserve prior state across transient I2C mutex contention (e.g. EDID / HPD cycle)
+            cable = last_cable;
+        } else {
+            memset(&last_cable, 0, sizeof(last_cable));
+            usb_hid_set_host_video_present(false);
+            atx_set_host_alive_hint(false);
+        }
 
         if (usb_hid_is_mounted() || !(cable.tmds_clock_locked && cable.video_sync_locked)) {
             unmounted_hdmi_ticks = 0;
@@ -104,7 +131,7 @@ void app_main(void)
         ESP_LOGE(TAG, "ATX control init failed: %s", esp_err_to_name(ret));
     }
 
-    // 3. Initialize USB Composite HID Device (TinyUSB: Interface 0 Keyboard, Interface 1 Mouse)
+    // 3. Initialize USB Composite HID Device (TinyUSB: 3 HID Interfaces — Keyboard, Abs Pointer, Rel Mouse)
     ESP_LOGI(TAG, "[2/5] Initializing USB Composite HID Device...");
     ret = usb_hid_init();
     if (ret != ESP_OK) {
@@ -133,6 +160,11 @@ void app_main(void)
     ret = kvm_network_init();
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Network server init failed: %s", esp_err_to_name(ret));
+    }
+
+    ret = usb_console_init();
+    if (ret != ESP_OK) {
+        ESP_LOGW(TAG, "USB console CLI init failed: %s", esp_err_to_name(ret));
     }
 
     // 7. Start Telemetry Task

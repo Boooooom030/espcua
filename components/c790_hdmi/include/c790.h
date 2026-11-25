@@ -72,7 +72,12 @@ typedef struct {
 esp_err_t c790_init(i2c_port_t i2c_num, gpio_num_t sda_pin, gpio_num_t scl_pin, uint8_t i2c_addr);
 
 /**
- * @brief Check chip identification register (expected 0x47XX).
+ * @brief Return true once TC358743 initialization has completed successfully.
+ */
+bool c790_is_initialized(void);
+
+/**
+ * @brief Check chip identification register (expected 0x00XX).
  *
  * @param chip_id Pointer to store read 16-bit chip ID
  * @return ESP_OK if TC358743 is detected, ESP_ERR_NOT_FOUND otherwise
@@ -129,7 +134,7 @@ esp_err_t c790_program_edid(const uint8_t *edid_bytes, size_t length);
 esp_err_t c790_reapply_csi_stream(void);
 
 /**
- * @brief Cycle HDMI Hot Plug Detect (HPD) low for 250ms then high to trigger source EDID re-read.
+ * @brief Cycle HDMI Hot Plug Detect (HPD) low for 600ms then high to trigger source EDID re-read.
  *
  * @return ESP_OK on success, or an error code
  */

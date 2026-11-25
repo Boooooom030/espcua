@@ -130,9 +130,11 @@ Once the ESP32-P4 joins your network, open `http://<ESP32-P4-IP>/` in any modern
 
 ---
 
-## Host Python Adapter (`espcua`)
+## Host Python Adapter & Multi-Agent Skill (`espcua`)
 
-The `host/` directory contains the `espcua` Python package and `espcua-driver` CLI tool. It implements standard CUA-Driver primitives for LLM agent integration.
+> **For AI Agents (Antigravity / Claude Code / Codex / DeepSeek `dsh` / Cursor)**: Follow [AGENT_INSTALL.md](./AGENT_INSTALL.md) for zero-dependency, repo-local installation and verification instructions.
+
+The `host/` directory (published standalone at [`chnzzh/espcua-driver`](https://github.com/chnzzh/espcua-driver)) contains the zero-dependency `espcua` Python package, `espcua-driver` CLI, `espcua-mcp` stdio MCP server, and multi-harness `SKILL.md`.
 
 ### Installation
 ```bash
@@ -217,15 +219,17 @@ espcua-driver --host 192.168.1.100 run-steps '[{"tool":"click","args":{"x":100,"
 Base URL: `http://<ESP32-P4-IP>`
 
 ### 1. Capture JPEG Snapshot
-- **Endpoint**: `GET /api/v1/capture`
+- **Endpoint**: `GET /api/v1/capture` (optional query: `?quality=15..95`)
+- **Behavior**: Without `quality`, returns the latest stream frame zero-copy at the current stream quality. With `?quality=Q` (`1..100`, clamped to hardware range `15..95`), performs a one-shot hardware JPEG encode of a fresh raw frame at `Q` without altering the ongoing `/api/v1/stream` quality.
 - **Response**: Binary JPEG (`image/jpeg`)
 - **Headers**:
   - `X-Video-Width`: Width in pixels (e.g. `1280` or `1920`)
   - `X-Video-Height`: Height in lines (e.g. `720` or `1080`)
   - `X-Frame-Timestamp`: Timestamp in milliseconds
+  - `X-JPEG-Quality`: Effective hardware JPEG quality used for this snapshot
 - **Example**:
   ```bash
-  curl -o snapshot.jpg http://192.168.1.100/api/v1/capture
+  curl -o snapshot.jpg "http://192.168.1.100/api/v1/capture?quality=85"
   ```
 
 ### 2. Video MJPEG Stream

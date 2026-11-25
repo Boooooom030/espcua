@@ -15,6 +15,8 @@ static gpio_num_t s_pwr_led_pin = ATX_DEFAULT_PWR_LED_PIN;
 static gpio_num_t s_hdd_led_pin = ATX_DEFAULT_HDD_LED_PIN;
 
 static SemaphoreHandle_t s_atx_mutex = NULL;
+static portMUX_TYPE s_status_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_atx_initialized = false;
 static atx_status_t s_status = {
     .power_state = ATX_STATE_DISCONNECTED,
     .power_state_str = "disconnected",
@@ -24,8 +26,8 @@ static atx_status_t s_status = {
     .uptime_seconds = 0
 };
 
-static uint32_t s_power_on_time = 0;
-static uint32_t s_last_action_time = 0;
+static int64_t s_power_on_us = 0;
+static int64_t s_last_action_us = -10000000LL;
 static volatile bool s_host_alive_hint = false;
 static bool s_ever_seen_signal = false;
 static bool s_pins_floating = true;
@@ -109,24 +111,25 @@ static void atx_monitor_task(void *pvParameters)
             state_str = "off";
         }
 
-        if (xSemaphoreTake(s_atx_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
-            if (s_status.power_state != ATX_STATE_ON && new_state == ATX_STATE_ON) {
-                s_power_on_time = (uint32_t)(esp_timer_get_time() / 1000000);
-            } else if (new_state == ATX_STATE_OFF || new_state == ATX_STATE_DISCONNECTED) {
-                s_status.uptime_seconds = 0;
-            }
-
-            if (new_state == ATX_STATE_ON) {
-                s_status.uptime_seconds = (uint32_t)(esp_timer_get_time() / 1000000) - s_power_on_time;
-            }
-
-            s_status.power_state = new_state;
-            s_status.power_state_str = state_str;
-            s_status.connected = connected;
-            s_status.pwr_led = pwr_raw;
-            s_status.hdd_led = hdd_raw;
-            xSemaphoreGive(s_atx_mutex);
+        int64_t now_us = esp_timer_get_time();
+        portENTER_CRITICAL(&s_status_mux);
+        if (s_status.power_state != ATX_STATE_ON && new_state == ATX_STATE_ON) {
+            s_power_on_us = now_us;
+        } else if (new_state == ATX_STATE_OFF || new_state == ATX_STATE_DISCONNECTED) {
+            s_status.uptime_seconds = 0;
         }
+
+        if (new_state == ATX_STATE_ON) {
+            int64_t elapsed_us = now_us - s_power_on_us;
+            s_status.uptime_seconds = elapsed_us > 0 ? (uint32_t)(elapsed_us / 1000000LL) : 0;
+        }
+
+        s_status.power_state = new_state;
+        s_status.power_state_str = state_str;
+        s_status.connected = connected;
+        s_status.pwr_led = pwr_raw;
+        s_status.hdd_led = hdd_raw;
+        portEXIT_CRITICAL(&s_status_mux);
 
         vTaskDelay(pdMS_TO_TICKS(20)); // Sample every 20ms
     }
@@ -134,14 +137,25 @@ static void atx_monitor_task(void *pvParameters)
 
 static esp_err_t trigger_pulse(gpio_num_t pin, uint32_t duration_ms)
 {
+    if (!s_atx_mutex) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    if (duration_ms == 0) {
+        duration_ms = ATX_PULSE_SHORT_MS;
+    } else if (duration_ms > ATX_PULSE_MAX_MS) {
+        duration_ms = ATX_PULSE_MAX_MS;
+    }
+
     if (xSemaphoreTake(s_atx_mutex, pdMS_TO_TICKS(500)) != pdTRUE) {
         return ESP_ERR_TIMEOUT;
     }
 
-    uint32_t now = (uint32_t)(esp_timer_get_time() / 1000);
-    if ((now - s_last_action_time) < 1000) {
+    int64_t now_us = esp_timer_get_time();
+    int64_t since_last_us = now_us - s_last_action_us;
+    if (since_last_us >= 0 && since_last_us < 1000000LL) {
         // Enforce 1-second cooldown lockout
-        vTaskDelay(pdMS_TO_TICKS(1000 - (now - s_last_action_time)));
+        uint32_t rem_ms = (uint32_t)((1000000LL - since_last_us + 999LL) / 1000LL);
+        vTaskDelay(pdMS_TO_TICKS(rem_ms));
     }
 
     ESP_LOGI(TAG, "Triggering active pulse on GPIO %d for %u ms", pin, (unsigned int)duration_ms);
@@ -149,13 +163,23 @@ static esp_err_t trigger_pulse(gpio_num_t pin, uint32_t duration_ms)
     vTaskDelay(pdMS_TO_TICKS(duration_ms));
     gpio_set_level(pin, 0);
 
-    s_last_action_time = (uint32_t)(esp_timer_get_time() / 1000);
+    s_last_action_us = esp_timer_get_time();
     xSemaphoreGive(s_atx_mutex);
     return ESP_OK;
 }
 
 esp_err_t atx_control_init(gpio_num_t pwr_pin, gpio_num_t rst_pin, gpio_num_t pwr_led_pin, gpio_num_t hdd_led_pin)
 {
+    if (s_atx_initialized) {
+        return ESP_OK;
+    }
+    if (!GPIO_IS_VALID_OUTPUT_GPIO(pwr_pin) || !GPIO_IS_VALID_OUTPUT_GPIO(rst_pin) ||
+        !GPIO_IS_VALID_GPIO(pwr_led_pin) || !GPIO_IS_VALID_GPIO(hdd_led_pin)) {
+        ESP_LOGE(TAG, "Invalid ATX GPIO configuration: pwr=%d rst=%d pwr_led=%d hdd_led=%d",
+                 pwr_pin, rst_pin, pwr_led_pin, hdd_led_pin);
+        return ESP_ERR_INVALID_ARG;
+    }
+
     s_pwr_pin = pwr_pin;
     s_rst_pin = rst_pin;
     s_pwr_led_pin = pwr_led_pin;
@@ -164,8 +188,10 @@ esp_err_t atx_control_init(gpio_num_t pwr_pin, gpio_num_t rst_pin, gpio_num_t pw
     ESP_LOGI(TAG, "Initializing ATX Control (PWR_SW: GPIO %d, RST_SW: GPIO %d, PWR_LED: GPIO %d, HDD_LED: GPIO %d)...",
              s_pwr_pin, s_rst_pin, s_pwr_led_pin, s_hdd_led_pin);
 
-    s_atx_mutex = xSemaphoreCreateMutex();
-    if (!s_atx_mutex) return ESP_ERR_NO_MEM;
+    if (!s_atx_mutex) {
+        s_atx_mutex = xSemaphoreCreateMutex();
+        if (!s_atx_mutex) return ESP_ERR_NO_MEM;
+    }
 
     // Set level low before output configuration to prevent glitching
     gpio_set_level(s_pwr_pin, 0);
@@ -178,7 +204,10 @@ esp_err_t atx_control_init(gpio_num_t pwr_pin, gpio_num_t rst_pin, gpio_num_t pw
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    ESP_ERROR_CHECK(gpio_config(&out_conf));
+    esp_err_t err = gpio_config(&out_conf);
+    if (err != ESP_OK) {
+        return err;
+    }
 
     gpio_config_t in_conf = {
         .pin_bit_mask = (1ULL << s_pwr_led_pin) | (1ULL << s_hdd_led_pin),
@@ -187,9 +216,15 @@ esp_err_t atx_control_init(gpio_num_t pwr_pin, gpio_num_t rst_pin, gpio_num_t pw
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .intr_type = GPIO_INTR_DISABLE,
     };
-    ESP_ERROR_CHECK(gpio_config(&in_conf));
+    err = gpio_config(&in_conf);
+    if (err != ESP_OK) {
+        return err;
+    }
 
-    xTaskCreatePinnedToCore(atx_monitor_task, "atx_mon", 2048, NULL, 4, NULL, 0);
+    if (xTaskCreatePinnedToCore(atx_monitor_task, "atx_mon", 2048, NULL, 4, NULL, 0) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    s_atx_initialized = true;
     ESP_LOGI(TAG, "ATX subsystem initialized with safe pull-downs");
     return ESP_OK;
 }
@@ -211,8 +246,11 @@ void atx_set_host_alive_hint(bool host_alive)
 
 esp_err_t atx_power_on(void)
 {
-    atx_status_t stat;
-    atx_get_status(&stat);
+    atx_status_t stat = {
+        .power_state = ATX_STATE_DISCONNECTED,
+        .power_state_str = "disconnected",
+    };
+    (void)atx_get_status(&stat);
     if (stat.power_state == ATX_STATE_ON ||
         (stat.power_state == ATX_STATE_DISCONNECTED && s_host_alive_hint)) {
         ESP_LOGI(TAG, "Target motherboard is already ON; ignoring power on request");
@@ -223,10 +261,16 @@ esp_err_t atx_power_on(void)
 
 esp_err_t atx_power_off(void)
 {
-    atx_status_t stat;
-    atx_get_status(&stat);
-    if (stat.power_state == ATX_STATE_OFF) {
-        ESP_LOGI(TAG, "Target motherboard is already OFF; ignoring power off request");
+    atx_status_t stat = {
+        .power_state = ATX_STATE_DISCONNECTED,
+        .power_state_str = "disconnected",
+    };
+    (void)atx_get_status(&stat);
+    if (stat.power_state == ATX_STATE_OFF ||
+        stat.power_state == ATX_STATE_SLEEP ||
+        (stat.power_state == ATX_STATE_DISCONNECTED && !s_host_alive_hint)) {
+        ESP_LOGI(TAG, "Target motherboard is not in active ON state (%s); ignoring power off request",
+                 stat.power_state_str ? stat.power_state_str : "unknown");
         return ESP_OK;
     }
     return atx_power_click();
@@ -244,16 +288,19 @@ esp_err_t atx_power_cycle(void)
 esp_err_t atx_reset_pulse(uint32_t duration_ms)
 {
     if (duration_ms == 0) duration_ms = ATX_PULSE_RESET_MS;
+    else if (duration_ms > ATX_PULSE_MAX_MS) duration_ms = ATX_PULSE_MAX_MS;
     return trigger_pulse(s_rst_pin, duration_ms);
 }
 
 esp_err_t atx_get_status(atx_status_t *status)
 {
     if (!status) return ESP_ERR_INVALID_ARG;
-    if (xSemaphoreTake(s_atx_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
-        *status = s_status;
-        xSemaphoreGive(s_atx_mutex);
-        return ESP_OK;
+    portENTER_CRITICAL(&s_status_mux);
+    *status = s_status;
+    portEXIT_CRITICAL(&s_status_mux);
+    if (!status->power_state_str) {
+        status->power_state = ATX_STATE_DISCONNECTED;
+        status->power_state_str = "disconnected";
     }
-    return ESP_ERR_TIMEOUT;
+    return ESP_OK;
 }

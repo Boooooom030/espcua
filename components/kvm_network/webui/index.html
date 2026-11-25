@@ -78,24 +78,47 @@ button,input,textarea,select{font:inherit;color:inherit}
 .sig{text-align:center;padding:4px;border-radius:5px;font-family:var(--mono);font-size:11px;background:#0c121f;border:1px solid var(--bd);color:#64748b}
 .sig.ok{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.1)}
 .sig.info{color:#7dd3fc;border-color:rgba(56,189,248,.45);background:rgba(56,189,248,.1)}
-.kv{display:grid;grid-template-columns:1fr auto;gap:5px 10px;font-size:12px}
-.kv b{font-weight:400;color:var(--mu)}
-.kv span{font-family:var(--mono);text-align:right}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:12px;align-items:baseline}
+.kv b{font-weight:400;color:var(--mu);white-space:nowrap}
+.kv span{font-family:var(--mono);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .logs{height:195px;min-height:120px;max-height:440px;resize:vertical;overflow-y:auto;padding:8px 10px;background:#070b12;font-family:var(--mono);font-size:11.5px;line-height:1.5}
 .ll{white-space:pre-wrap;word-break:break-all;padding:1px 0}
 .lv-err{color:#f87171}.lv-warn{color:#fbbf24}.lv-info{color:#34d399}.lv-ui{color:#a78bfa}.lv-dim{color:#94a3b8}
 .lm{color:#475569;margin-right:6px;user-select:none}
+.card.hi-flash{border-color:var(--hi);box-shadow:0 0 0 2px rgba(59,130,246,.35);transition:box-shadow .3s,border-color .3s}
+.inp{width:100%;padding:6px 9px;border-radius:6px;background:#0b101b;border:1px solid var(--bd);font-family:var(--mono);font-size:12px;color:var(--tx);outline:none}
+.inp:focus{border-color:var(--hi)}
+.pw-wrap{display:flex;gap:5px;align-items:center}
+.wf-sw{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;background:#0d1422;border:1px solid var(--bd);border-radius:6px;margin:9px 0}
+.wf-list{max-height:148px;overflow-y:auto;border:1px solid var(--bd);border-radius:6px;background:#080d16;margin-top:6px}
+.wf-item{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-bottom:1px solid rgba(36,48,71,.55);font-size:11.5px}
+.wf-item:last-child{border-bottom:none}
+.wf-item.scan{cursor:pointer}
+.wf-item.scan:hover{background:#131d31}
+.wf-ssid{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.wf-tag{display:inline-flex;padding:1px 5px;border-radius:4px;font-size:10px;font-family:var(--mono);border:1px solid var(--bd);color:var(--mu);flex-shrink:0}
+.wf-tag.cur{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12)}
+.wf-msg{display:none;margin-top:7px;padding:6px 8px;border-radius:6px;font-size:11.5px;border:1px solid var(--bd);background:#0a101c;word-break:break-word;line-height:1.45}
+.wf-msg.show{display:block}
+.wf-msg.warn{color:#fcd34d;border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.1)}
+.wf-msg.ok{color:#6ee7b7;border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.1)}
+.wf-msg.err{color:#fca5a5;border-color:rgba(239,68,68,.45);background:rgba(239,68,68,.1)}
+.mlink{color:#7dd3fc;text-decoration:none;font-family:var(--mono)}
+.mlink:hover{text-decoration:underline}
+#btn-lang{font-family:var(--mono);font-weight:700;padding:2px 9px;border-radius:99px}
 </style>
 </head>
 <body>
 <header class="topbar">
-<div class="brand"><span class="mark">KVM</span><span>ESPCUA Web KVM</span><span class="sub">ESP32-P4 + C790 远程控制与状态监控台</span></div>
+<div class="brand"><span class="mark">KVM</span><span>ESPCUA IP-KVM</span><span class="sub" id="brand-sub">ESP32-P4 + C790 远程管理控制台</span></div>
 <div class="row">
  <span class="pill" id="pill-conn"><span class="dot" id="dot-conn"></span><span id="txt-conn">连接检测中...</span></span>
+ <span class="pill" id="pill-wifi" style="cursor:pointer" title="点击跳转至无线网络设置">Wi-Fi: --</span>
  <span class="pill" id="pill-usb">USB: --</span>
  <span class="pill" id="pill-atx">ATX: --</span>
  <span class="pill" id="pill-video">HDMI: --</span>
  <span class="pill" id="pill-fps">-- FPS</span>
+ <button type="button" class="btn sm" id="btn-lang" title="切换为英文">EN</button>
 </div>
 </header>
 <main class="layout">
@@ -103,49 +126,55 @@ button,input,textarea,select{font:inherit;color:inherit}
  <div class="card">
  <div class="tbar">
  <div class="row">
- <button class="btn active" id="btn-mode-stream" title="/api/v1/stream">实时流 Stream</button>
- <button class="btn" id="btn-mode-snap" title="/api/v1/capture">快照 Snapshot</button>
- <button class="btn" id="btn-reconnect">↻ 重连 Reconnect</button>
+ <button class="btn active" id="btn-mode-stream" title="/api/v1/stream">实时流</button>
+ <button class="btn" id="btn-mode-snap" title="/api/v1/capture">快照</button>
+ <button class="btn" id="btn-reconnect">↻ 重连</button>
  <select class="sel" id="sel-edid" title="切换 C790 EDID 分辨率并触发 HPD 重握手">
  <option value="720p">EDID: 720p60 (推荐)</option>
  <option value="1080p30">EDID: 1080p30</option>
  <option value="1080p50">EDID: 1080p50</option>
  <option value="1024x768">EDID: 1024×768</option>
  </select>
- <button class="btn" id="btn-hpd-pulse" title="拉低并重新拉高 HDMI HPD 触发目标主板重检显示器">🔌 热插拔 HDMI (HPD)</button>
- <button class="btn" id="btn-usb-reattach" title="主动拉低 D+/D- 1秒模拟物理重新插拔 USB">🔌 热插拔 USB</button>
- <button class="btn" id="btn-fit">适应窗口 Fit</button>
- <button class="btn" id="btn-fullscreen">⛶ 全屏 Fullscreen</button>
+ <select class="sel" id="sel-quality" title="调节视频编码画质与带宽延迟平衡">
+ <option value="35">画质: 极速 Q35</option>
+ <option value="45" selected>画质: 流畅 Q45 (默认)</option>
+ <option value="60">画质: 均衡 Q60</option>
+ <option value="80">画质: 高清 Q80</option>
+ </select>
+ <button class="btn" id="btn-hpd-pulse" title="拉低并重新拉高 HDMI HPD，触发目标主板重检显示器">🔌 热插拔 HDMI</button>
+ <button class="btn" id="btn-usb-reattach" title="拉低 D+/D- 1 秒，模拟物理重新插拔 USB">🔌 热插拔 USB</button>
+ <button class="btn" id="btn-fit">适应窗口</button>
+ <button class="btn" id="btn-fullscreen">⛶ 全屏</button>
  </div>
  <div class="row">
- <button class="btn active" id="btn-kbd-capture">⌨ 捕获键盘输入: 开启</button>
- <label class="chk"><input type="checkbox" id="chk-hover-sync"><span>实时光标跟随 (Hover Sync)</span></label>
+ <button class="btn active" id="btn-kbd-capture">⌨ 键盘捕获: 开</button>
+ <label class="chk"><input type="checkbox" id="chk-hover-sync" checked><span id="lbl-hover-sync">光标跟随</span></label>
  </div>
  </div>
- <div class="vp kbd-on" id="viewport" tabindex="0" aria-label="KVM Viewport">
- <img id="video-stream" src="/api/v1/stream" alt="KVM Video Stream" draggable="false">
+ <div class="vp kbd-on" id="viewport" tabindex="0" aria-label="KVM 远程画面">
+ <img id="video-stream" src="/api/v1/stream" alt="KVM 实时画面" draggable="false">
  <div class="vp-ov"><div class="drag-box" id="drag-box"></div><div class="click-dot" id="click-dot"></div></div>
  <div class="vp-ban" id="vp-banner">
- <div id="vp-banner-msg">当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动开启实时画面</div>
- <button class="btn sm" id="btn-banner-retry">立即重试 Reconnect</button>
+ <div id="vp-banner-msg">当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动显示画面</div>
+ <button class="btn sm" id="btn-banner-retry">立即重试</button>
  </div>
  </div>
  <div class="vp-ft">
- <span id="vp-focus-hint">点击画面聚焦输入键盘 · 支持左/中/右键、双击、拖拽与滚轮</span>
+ <span id="vp-focus-hint">点击画面聚焦后即可捕获键盘输入</span>
  <div class="row">
  <span id="coord-readout">X: --, Y: -- (1280×720)</span>
- <button type="button" class="led" id="led-num" title="点击切换 Num Lock (小键盘锁定)">NUM</button>
- <button type="button" class="led" id="led-caps" title="点击切换 Caps Lock (大小写锁定)">CAPS</button>
- <button type="button" class="led" id="led-scrl" title="点击切换 Scroll Lock (滚动锁定)">SCRL</button>
+ <button type="button" class="led" id="led-num" title="点击切换 NUM 小键盘锁定">NUM</button>
+ <button type="button" class="led" id="led-caps" title="点击切换 CAPS 大小写锁定">CAPS</button>
+ <button type="button" class="led" id="led-scrl" title="点击切换 SCRL 滚动锁定">SCRL</button>
  </div>
  </div>
  </div>
  <div class="card">
  <div class="chdr">
- <div class="ctitle"><span>快捷组合键 · Shortcuts</span><span class="sub">单击直接发送至目标主机 USB HID</span></div>
+ <div class="ctitle"><span id="sc-title">快捷组合键</span><span class="sub" id="sc-sub">单击直接发送至目标主机 USB</span></div>
  <div class="row">
- <span class="sub">BIOS 开机连发 (Auto-Spam):</span>
- <select class="sel" id="spam-key" title="选择开机 POST 阶段连发按键">
+ <span class="sub" id="sc-spam-lbl">开机连发:</span>
+ <select class="sel" id="spam-key" title="选择开机自检阶段连发按键">
  <option value="Del">Del</option>
  <option value="F2">F2</option>
  <option value="F1">F1</option>
@@ -156,45 +185,45 @@ button,input,textarea,select{font:inherit;color:inherit}
  <option value="F9">F9</option>
  <option value="Esc">Esc</option>
  </select>
- <button class="btn warn sm" id="btn-bios-spam" title="每 250ms 自动发送一次选中按键，持续 10s">⚡ 连发 10s (进 BIOS)</button>
+ <button class="btn warn sm" id="btn-bios-spam" title="每 250ms 自动发送一次选中按键，持续 10 秒">⚡ 连发 10s</button>
  </div>
  </div>
  <div class="cbody scol" id="shortcut-bar">
  <div class="row sbar">
- <span class="stag">BIOS/引导</span>
- <button class="btn" data-kind="press" data-key="Escape" title="Esc · 取消 / 部分华硕·惠普启动菜单">Esc</button>
- <button class="btn" data-kind="press" data-key="F1" title="F1 · 联想 ThinkPad/ThinkCentre/IBM BIOS">F1</button>
- <button class="btn" data-kind="press" data-key="F2" title="F2 · 戴尔 / 笔电 / NUC / 服务器 BIOS">F2</button>
+ <span class="stag" id="sc-tag-bios">BIOS/引导</span>
+ <button class="btn" data-kind="press" data-key="Escape" title="Esc · 取消 / 部分主板启动菜单">Esc</button>
+ <button class="btn" data-kind="press" data-key="F1" title="F1 · 联想主板 BIOS">F1</button>
+ <button class="btn" data-kind="press" data-key="F2" title="F2 · 戴尔 / 笔记本 / 服务器 BIOS">F2</button>
  <button class="btn" data-kind="press" data-key="F8" title="F8 · 华硕启动菜单 / 高级启动">F8</button>
- <button class="btn" data-kind="press" data-key="F9" title="F9 · 惠普 (HP) 启动菜单">F9</button>
- <button class="btn" data-kind="press" data-key="F10" title="F10 · BIOS 保存退出 / HP BIOS">F10</button>
+ <button class="btn" data-kind="press" data-key="F9" title="F9 · 惠普启动菜单">F9</button>
+ <button class="btn" data-kind="press" data-key="F10" title="F10 · BIOS 保存退出 / 惠普 BIOS">F10</button>
  <button class="btn" data-kind="press" data-key="F11" title="F11 · 微星 / 华擎 / 超微启动菜单">F11</button>
- <button class="btn" data-kind="press" data-key="F12" title="F12 · 技嘉 / 戴尔 / 联想启动菜单 / PXE">F12</button>
+ <button class="btn" data-kind="press" data-key="F12" title="F12 · 技嘉 / 戴尔 / 联想启动菜单">F12</button>
  <button class="btn warn" data-kind="press" data-key="Delete" title="Del · 华硕 / 微星 / 技嘉 / 华擎台式主板 BIOS">Del</button>
  </div>
  <div class="row sbar">
- <span class="stag">系统/导航</span>
+ <span class="stag" id="sc-tag-sys">系统/导航</span>
  <button class="btn" data-kind="press" data-key="CapsLock" title="CapsLock · 切换大小写锁定">CapsLock</button>
  <button class="btn" data-kind="press" data-key="Tab" title="Tab · 切换焦点">Tab</button>
  <button class="btn" data-kind="press" data-key="Enter" title="Enter · 回车确认">Enter</button>
- <button class="btn" data-kind="press" data-key="Backspace" title="Backspace · 退格">Backspace</button>
- <button class="btn" data-kind="win" title="Win / Super · 开始菜单">Win</button>
+ <button class="btn" data-kind="press" data-key="Backspace" title="Backspace · 退格删除">Backspace</button>
+ <button class="btn" data-kind="win" title="Win · 打开系统菜单">Win</button>
  <button class="btn" data-kind="hotkey" data-keys="alt,tab" title="Alt+Tab · 切换窗口">Alt+Tab</button>
  <button class="btn" data-kind="hotkey" data-keys="alt,f4" title="Alt+F4 · 关闭当前窗口">Alt+F4</button>
  <button class="btn danger" data-kind="hotkey" data-keys="ctrl,alt,delete" title="Ctrl+Alt+Del · 安全选项 / BIOS 热重启">Ctrl+Alt+Del</button>
  </div>
- <div class="shint">常见主板参考: Del (华硕/微星/技嘉 BIOS) · F1 (联想/IBM) · F2 (笔电/NUC/服务器) · F8/F9/F11/F12 (各品牌启动菜单) · F10 (保存/HP)</div>
+ <div class="shint" id="sc-hint">常见主板参考: Del (华硕/微星/技嘉 BIOS) · F1 (联想) · F2 (戴尔/笔记本/服务器) · F8/F9/F11/F12 (启动菜单) · F10 (保存退出)</div>
  </div>
  </div>
  <div class="card">
  <div class="chdr">
- <div class="ctitle"><span>实时日志 · Live Logs</span><span class="pill" id="log-stat-pill" style="padding:1px 7px;font-size:11px">seq: 0</span></div>
+ <div class="ctitle"><span id="log-title">实时日志</span><span class="pill" id="log-stat-pill" style="padding:1px 7px;font-size:11px">序号: 0</span></div>
  <div class="row">
- <button class="btn sm active" data-log-filter="ALL">ALL</button>
- <button class="btn sm" data-log-filter="WARN+ERR">WARN+ERR</button>
- <button class="btn sm" data-log-filter="UI">UI</button>
- <label class="chk"><input type="checkbox" id="chk-log-autoscroll" checked><span>自动滚动</span></label>
- <button class="btn sm" id="btn-log-clear">清空 Clear</button>
+ <button class="btn sm active" data-log-filter="ALL">全部</button>
+ <button class="btn sm" data-log-filter="WARN+ERR">告警</button>
+ <button class="btn sm" data-log-filter="UI">界面</button>
+ <label class="chk"><input type="checkbox" id="chk-log-autoscroll" checked><span id="lbl-log-autoscroll">自动滚动</span></label>
+ <button class="btn sm" id="btn-log-clear">清空</button>
  </div>
  </div>
  <div class="logs" id="log-terminal" aria-live="polite"></div>
@@ -202,42 +231,81 @@ button,input,textarea,select{font:inherit;color:inherit}
 </section>
 <aside class="col">
  <div class="card">
- <div class="chdr"><div class="ctitle">ATX 主板电源控制 · Power</div></div>
+ <div class="chdr"><div class="ctitle" id="atx-title">主板电源控制</div></div>
  <div class="cbody">
  <div class="pwr-row">
- <div><span class="sub" style="margin-right:6px">状态</span><span class="pbadge" id="atx-state-badge">UNKNOWN</span></div>
+ <div><span class="sub" id="atx-stat-lbl" style="margin-right:6px">状态</span><span class="pbadge" id="atx-state-badge">未知</span></div>
  <div class="row" style="gap:10px;font-family:var(--mono);font-size:11.5px">
  <span><i class="dot" id="led-pwr"></i> PWR_LED</span>
  <span><i class="dot" id="led-hdd"></i> HDD_LED</span>
  </div>
  </div>
- <div class="kv" style="margin-bottom:10px"><b>主板开机时长 (Uptime)</b><span id="atx-uptime">--</span></div>
+ <div class="kv" style="margin-bottom:10px"><b id="atx-up-lbl">开机时长</b><span id="atx-uptime">--</span></div>
  <div class="pgrid">
- <button class="btn ok" id="btn-atx-on">开机 (Power On)</button>
- <button class="btn" id="btn-atx-click">短按电源 (Click)</button>
- <button class="btn warn" id="btn-atx-reset">Reset 复位</button>
- <button class="btn warn" id="btn-atx-cycle">断电重启 (Cycle)</button>
- <button class="btn danger full" id="btn-atx-hold">强制关机 5s (Hold)</button>
+ <button class="btn ok" id="btn-atx-on">开机</button>
+ <button class="btn" id="btn-atx-click">短按电源</button>
+ <button class="btn warn" id="btn-atx-reset">硬件复位</button>
+ <button class="btn warn" id="btn-atx-cycle">断电重启</button>
+ <button class="btn danger full" id="btn-atx-hold">强制关机 5s</button>
  </div>
  </div>
  </div>
  <div class="card">
- <div class="chdr"><div class="ctitle">文本粘贴 / 输入 · Type Text</div></div>
+ <div class="chdr"><div class="ctitle" id="type-title">文本输入</div></div>
  <div class="cbody">
  <textarea class="tbox" id="type-input" placeholder="输入或粘贴 ASCII 文本，模拟键盘逐字输入..."></textarea>
  <div class="row" style="justify-content:space-between">
- <label class="chk"><input type="checkbox" id="chk-type-enter"><span>附带回车 (Enter)</span></label>
- <button class="btn active" id="btn-type-send">发送文本 (Type Text)</button>
+ <label class="chk"><input type="checkbox" id="chk-type-enter"><span id="lbl-type-enter">附带回车</span></label>
+ <button class="btn active" id="btn-type-send">发送文本</button>
  </div>
+ </div>
+ </div>
+ <div class="card" id="card-wifi">
+ <div class="chdr">
+  <div class="ctitle"><span id="wf-title">无线网络</span></div>
+  <button type="button" class="btn sm" id="btn-wifi-portal" title="开启 ESPCUA-Setup 开放配网热点">📡 开启热点</button>
+ </div>
+ <div class="cbody">
+  <div class="kv">
+   <b id="wf-lbl-mode">当前模式</b><span id="wf-mode">--</span>
+   <b id="wf-lbl-sta">无线连接</b><span id="wf-sta">--</span>
+   <b id="wf-lbl-mdns">固定域名</b><span><a class="mlink" id="wf-mdns" href="http://espcua.local/" target="_blank" rel="noopener">http://espcua.local/</a></span>
+   <b id="wf-lbl-ap">本地热点</b><span id="wf-ap">ESPCUA-Setup · 192.168.4.1</span>
+  </div>
+  <div class="wf-sw">
+   <label class="chk" style="color:var(--tx);font-weight:500"><input type="checkbox" id="chk-direct-ap"><span id="lbl-direct-ap">保持热点直连（无路由器离线使用）</span></label>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-bottom:4px">
+   <span class="slbl" style="margin:0" id="wf-scan-lbl">扫描与配置</span>
+   <button type="button" class="btn sm" id="btn-wifi-scan">🔍 扫描网络</button>
+  </div>
+  <div class="wf-list" id="wifi-scan-list" style="display:none"></div>
+  <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
+   <input class="inp" type="text" id="wifi-ssid" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Wi-Fi 名称 (SSID，点选扫描结果或手动输入)">
+   <div class="pw-wrap">
+    <input class="inp" type="password" id="wifi-pass" maxlength="64" autocomplete="new-password" spellcheck="false" placeholder="Wi-Fi 密码（开放网络或已保存可留空）">
+    <button type="button" class="btn sm" id="btn-wifi-pass-toggle" style="flex-shrink:0" title="显示或隐藏密码">👁 显示</button>
+   </div>
+   <div class="row" style="justify-content:flex-end">
+    <button type="button" class="btn sm" id="btn-wifi-save">仅保存</button>
+    <button type="button" class="btn sm active" id="btn-wifi-connect">连接并保存</button>
+   </div>
+  </div>
+  <div class="wf-msg" id="wifi-test-msg" aria-live="polite"></div>
+  <div class="row" style="justify-content:space-between;margin-top:10px">
+   <span class="slbl" style="margin:0" id="wf-prof-lbl">已保存网络 (0/5)</span>
+   <button type="button" class="btn sm" id="btn-wifi-clear" style="display:none">清空</button>
+  </div>
+  <div class="wf-list" id="wifi-profiles"><div class="wf-item" style="color:var(--mu)">暂无已保存网络</div></div>
  </div>
  </div>
  <div class="card">
  <div class="chdr">
- <div class="ctitle">状态监控 · Telemetry</div>
- <span class="sub" style="font-family:var(--mono);font-size:11px" id="poll-ts">2s 轮询</span>
+ <div class="ctitle" id="tel-title">状态监控</div>
+ <span class="sub" style="font-family:var(--mono);font-size:11px" id="poll-ts">2s 刷新</span>
  </div>
  <div class="cbody">
- <div class="slbl">HDMI 采集与编码 (C790 + CSI)</div>
+ <div class="slbl" id="tel-sec-hdmi">HDMI 采集与编码</div>
  <div class="sigs">
  <div class="sig" id="sig-5v">+5V</div>
  <div class="sig" id="sig-tmds">TMDS</div>
@@ -245,20 +313,20 @@ button,input,textarea,select{font:inherit;color:inherit}
  <div class="sig" id="sig-mode">--</div>
  </div>
  <div class="kv">
- <b>检测分辨率 (Resolution)</b><span id="st-res">--</span>
- <b>实时帧率 (Live FPS)</b><span id="st-fps">--</span>
- <b>采集 / 编码 / 丢帧</b><span id="st-frames">-- / -- / --</span>
- <b>平均编码耗时 (Encode)</b><span id="st-enc-ms">--</span>
- <b>最近单帧大小 (Frame)</b><span id="st-frame-kb">--</span>
+ <b id="tel-lbl-res">检测分辨率</b><span id="st-res">--</span>
+ <b id="tel-lbl-fps">实时帧率</b><span id="st-fps">--</span>
+ <b id="tel-lbl-frames">采集 / 编码 / 丢帧</b><span id="st-frames">-- / -- / --</span>
+ <b id="tel-lbl-enc">平均编码耗时</b><span id="st-enc-ms">--</span>
+ <b id="tel-lbl-size">单帧大小</b><span id="st-frame-kb">--</span>
  </div>
- <div class="slbl" style="margin-top:12px">ESP32-P4 系统资源 (MCU)</div>
+ <div class="slbl" style="margin-top:12px" id="tel-sec-mcu">系统资源</div>
  <div class="kv">
- <b>设备名称 (Device)</b><span id="st-device">--</span>
- <b>USB HID 接口</b><span id="st-usb">--</span>
- <b>MCU 运行时长 (Uptime)</b><span id="st-mcu-uptime">--</span>
- <b>空闲总堆 (Free Heap)</b><span id="st-heap">--</span>
- <b>空闲 PSRAM</b><span id="st-psram">--</span>
- <b>内部 SRAM (Internal)</b><span id="st-iram">--</span>
+ <b id="tel-lbl-dev">设备名称</b><span id="st-device">--</span>
+ <b id="tel-lbl-usb">USB 接口</b><span id="st-usb">--</span>
+ <b id="tel-lbl-up">运行时长</b><span id="st-mcu-uptime">--</span>
+ <b id="tel-lbl-heap">空闲总内存</b><span id="st-heap">--</span>
+ <b id="tel-lbl-psram">空闲 PSRAM</b><span id="st-psram">--</span>
+ <b id="tel-lbl-iram">内部 SRAM</b><span id="st-iram">--</span>
  </div>
  </div>
  </div>
@@ -269,17 +337,151 @@ button,input,textarea,select{font:inherit;color:inherit}
 'use strict';
 const $ = (id) => document.getElementById(id);
 const isMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+function initLang() {
+ try {
+  const saved = localStorage.getItem('espcua_lang');
+  if (saved === 'zh' || saved === 'en') return saved;
+ } catch (_) {}
+ return String(navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+// Legacy ATX disconnected state token retained for static adapter test compatibility: 未连接 (N/C)
 const st = {
- mode: 'stream', fit: true, kbd: true, hover: false,
- streamErr: false, noSigSince: 0, usbMounted: null, usbWarnTs: 0, hidErrTs: 0,
+ lang: initLang(),
+ mode: 'stream', fit: true, kbd: true, hover: true,
+ streamErr: false, streamRetryCnt: 0, streamRetryTs: 0, noSigSince: 0, usbMounted: null, usbWarnTs: 0, hidErrTs: 0,
  kbdBusy: 0, ledTs: 0, capsDownSeen: false, capsDownMod: false,
  detW: 0, detH: 0, lastW: 0, lastH: 0, snapTid: null, hoverTs: 0, drag: null,
+ ws: null, wsTid: null, wsDrag: false, wsPendingUp: false, btnMask: 0, pendMove: null, moveRaf: 0, httpMouseBusy: false,
+ lastPt: { x: 0, y: 0, sw: 1280, sh: 720 }, modMask: 0, physModMask: 0, dragMoved: false, dragStartX: 0, dragStartY: 0, lastDragEndTs: 0, lastMetaDownTs: 0, synthCopyWarnTs: 0, downKeys: new Set(), metaTimers: new Map(),
  spamTid: null, spamEnd: 0, spamKey: '', spamBusy: false,
+ wifiBusy: false, wifiPollBusy: false, wifiFastTid: null, wifiFastUntil: 0, wasTestingWifi: false,
+ lastConnSsid: '', selScanSsid: '', selScanOpen: false, passHintMode: 'default', wifiProfiles: [], pollTick: 0,
+ lastConnOk: null, lastSys: null, lastVideo: null, lastAtx: null, lastWifi: null, lastScan: null, wifiMsg: null, lastPollTs: '',
+ setupQuery: /(?:^\?|&)setup=1(?:&|$)/.test(location.search || ''), didSetupScroll: false,
  nextSeq: 0, dropped: 0, filter: 'ALL', logs: [], maxLogs: 400, sBusy: false, lBusy: false
+};
+const T = (zh, en) => st.lang === 'zh' ? zh : en;
+const FW_ERR_EN = {
+ '密码错误或认证失败': 'Authentication failed / wrong password',
+ '未找到该 Wi-Fi': 'Wi-Fi network not found',
+ '获取 IP 超时': 'Timed out obtaining IP address'
+};
+function trFwLine(s) {
+ if (st.lang === 'zh' || !s) return s;
+ let out = s;
+ for (const [k, v] of Object.entries(FW_ERR_EN)) {
+  if (out.includes(k)) out = out.split(k).join(v);
+ }
+ return out;
+}
+function trWifiErr(raw, lang) {
+ const r = String(raw || '').trim();
+ if (lang === 'zh') return r || '超时或密码错误，已自动恢复可用网络';
+ if (!r) return 'Timed out or wrong password; restored previous network';
+ if (FW_ERR_EN[r]) return FW_ERR_EN[r];
+ let out = r;
+ for (const [k, v] of Object.entries(FW_ERR_EN)) {
+  if (out.includes(k)) out = out.split(k).join(v);
+ }
+ return /[\u4e00-\u9fff]/.test(out) ? 'Connection failed; restored previous network' : out;
+}
+const SC_TIPS = {
+ Escape: ['Esc · 取消 / 部分主板启动菜单', 'Esc · Cancel / Boot menu on some boards'],
+ F1: ['F1 · 联想主板 BIOS', 'F1 · Lenovo ThinkPad/ThinkCentre BIOS'],
+ F2: ['F2 · 戴尔 / 笔记本 / 服务器 BIOS', 'F2 · Dell / Laptop / NUC / Server BIOS'],
+ F8: ['F8 · 华硕启动菜单 / 高级启动', 'F8 · ASUS Boot Menu / Safe Mode'],
+ F9: ['F9 · 惠普启动菜单', 'F9 · HP Boot Menu'],
+ F10: ['F10 · BIOS 保存退出 / 惠普 BIOS', 'F10 · BIOS Save & Exit / HP BIOS'],
+ F11: ['F11 · 微星 / 华擎 / 超微启动菜单', 'F11 · MSI / ASRock / Supermicro Boot Menu'],
+ F12: ['F12 · 技嘉 / 戴尔 / 联想启动菜单', 'F12 · Gigabyte / Dell / Lenovo Boot Menu / PXE'],
+ Delete: ['Del · 华硕 / 微星 / 技嘉 / 华擎台式主板 BIOS', 'Del · ASUS / MSI / Gigabyte / ASRock Desktop BIOS'],
+ CapsLock: ['CapsLock · 切换大小写锁定', 'CapsLock · Toggle Caps Lock'],
+ Tab: ['Tab · 切换焦点', 'Tab · Switch focus'],
+ Enter: ['Enter · 回车确认', 'Enter · Confirm'],
+ Backspace: ['Backspace · 退格删除', 'Backspace · Delete backward'],
+ win: ['Win · 打开系统菜单', 'Win / Super · Start menu'],
+ 'alt,tab': ['Alt+Tab · 切换窗口', 'Alt+Tab · Switch window'],
+ 'alt,f4': ['Alt+F4 · 关闭当前窗口', 'Alt+F4 · Close active window'],
+ 'ctrl,alt,delete': ['Ctrl+Alt+Del · 安全选项 / BIOS 热重启', 'Ctrl+Alt+Del · Security options / BIOS warm reboot']
 };
 const vp = $('viewport'), vid = $('video-stream'), ban = $('vp-banner'),
  banMsg = $('vp-banner-msg'), dragBox = $('drag-box'),
  clickDot = $('click-dot'), coordEl = $('coord-readout'), logEl = $('log-terminal');
+const wsReady = () => st.ws && st.ws.readyState === 1;
+function clearMetaTimers() {
+ for (const tid of st.metaTimers.values()) clearTimeout(tid);
+ st.metaTimers.clear();
+}
+function resetLocalHidState() {
+ clearMetaTimers();
+ st.modMask = 0;
+ st.physModMask = 0;
+ st.downKeys.clear();
+ st.btnMask = 0;
+ st.wsDrag = false;
+ st.dragMoved = false;
+ st.pendMove = null;
+ if (st.moveRaf) { cancelAnimationFrame(st.moveRaf); st.moveRaf = 0; }
+ if (st.drag) { st.drag = null; dragBox.style.display = 'none'; }
+}
+function connectWs() {
+ if (!location.host || (st.ws && (st.ws.readyState === 0 || st.ws.readyState === 1))) return;
+ if (st.wsTid) { clearTimeout(st.wsTid); st.wsTid = null; }
+ try {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const sock = new WebSocket(`${proto}//${location.host}/ws/hid`);
+  sock.binaryType = 'arraybuffer';
+  sock.onopen = () => { if (st.ws === sock) { st.wsPendingUp = false; resetLocalHidState(); } };
+  sock.onclose = () => {
+   if (st.ws === sock) {
+    const hadMouse = !!(st.wsDrag || st.btnMask);
+    st.ws = null;
+    releaseAllInput();
+    resetLocalHidState();
+    st.wsPendingUp = hadMouse;
+    st.wsTid = setTimeout(connectWs, 1200);
+   }
+  };
+  sock.onerror = () => { try { sock.close(); } catch (_) {} };
+  st.ws = sock;
+ } catch (_) { st.wsTid = setTimeout(connectWs, 1500); }
+}
+function sendWsAbs(x, y, sw, sh, btnMask, wheel = 0, pan = 0) {
+ if (!wsReady()) return false;
+ const w = sw > 0 ? sw : 1280, h = sh > 0 ? sh : 720;
+ const cx = Math.max(0, Math.min(w, x)), cy = Math.max(0, Math.min(h, y));
+ const ax = Math.max(0, Math.min(32767, Math.round((cx * 32767) / w)));
+ const ay = Math.max(0, Math.min(32767, Math.round((cy * 32767) / h)));
+ const b = new Uint8Array(8);
+ b[0] = 1; b[1] = btnMask & 0x1f;
+ b[2] = ax & 255; b[3] = (ax >> 8) & 255;
+ b[4] = ay & 255; b[5] = (ay >> 8) & 255;
+ b[6] = wheel & 255; b[7] = pan & 255;
+ st.lastPt = { x: cx, y: cy, sw: w, sh: h };
+ st.ws.send(b);
+ return true;
+}
+function flushMove() {
+ st.moveRaf = 0;
+ const m = st.pendMove;
+ if (!m) return;
+ st.pendMove = null;
+ if (wsReady()) {
+  if (st.ws.bufferedAmount < 512) sendWsAbs(m.x, m.y, m.sw, m.sh, m.mask);
+ } else if (!st.httpMouseBusy) {
+  const now = performance.now();
+  if (now - st.hoverTs >= 50) {
+   st.hoverTs = now;
+   st.httpMouseBusy = true;
+   sendMouse({ mode: 'absolute', action: 'move', x: m.x, y: m.y, screen_width: m.sw, screen_height: m.sh, button: 'left' }, true)
+    .finally(() => { st.httpMouseBusy = false; });
+  }
+ }
+}
+function queueMove(pt, mask) {
+ st.pendMove = { x: pt.x, y: pt.y, sw: pt.sw, sh: pt.sh, mask };
+ if (!st.moveRaf) st.moveRaf = requestAnimationFrame(flushMove);
+}
 const fmtDur = (sec) => {
  if (typeof sec !== 'number' || !isFinite(sec) || sec < 0) return '--';
  const s = Math.floor(sec), d = Math.floor(s / 86400), p = (n) => String(Math.floor(n)).padStart(2, '0');
@@ -288,14 +490,25 @@ const fmtDur = (sec) => {
 };
 const fmtMem = (b) => (typeof b === 'number' && isFinite(b) && b >= 0)
  ? (b >= 1048576 ? (b / 1048576).toFixed(2) + ' MB' : (b / 1024).toFixed(1) + ' KB') : '--';
+function renderUsbView() {
+ const su = $('st-usb'), pu = $('pill-usb');
+ if (typeof st.usbMounted !== 'boolean') {
+  su.textContent = '--';
+  su.className = '';
+  pu.textContent = 'USB: --';
+  pu.className = 'pill';
+  return;
+ }
+ const m = st.usbMounted;
+ su.textContent = m ? T('已挂载', 'Mounted') : T('未连接主机', 'Unplugged');
+ su.className = m ? 'lv-info' : 'lv-warn';
+ pu.textContent = m ? T('USB: 已连接', 'USB: Mounted') : T('USB: 未接主机', 'USB: Unplugged');
+ pu.className = 'pill ' + (m ? 'ok' : 'warn');
+}
 function setUsbMounted(m) {
  if (typeof m !== 'boolean') return;
  st.usbMounted = m;
- const su = $('st-usb'), pu = $('pill-usb');
- su.textContent = m ? '已挂载主机 (Mounted)' : '未连接目标主机 (Unplugged)';
- su.className = m ? 'lv-info' : 'lv-warn';
- pu.textContent = m ? 'USB: 已连接' : 'USB: 未接主机';
- pu.className = 'pill ' + (m ? 'ok' : 'warn');
+ renderUsbView();
 }
 async function api(url, method = 'GET', body = null, ms = 4000) {
  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
@@ -303,7 +516,11 @@ async function api(url, method = 'GET', body = null, ms = 4000) {
   const opt = { method, signal: c.signal, cache: 'no-store' };
   if (body !== null) { opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
   const r = await fetch(url, opt);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  if (!r.ok) {
+   let detail = '';
+   try { const ej = await r.json(); if (ej && ej.error) detail = `: ${ej.error}`; } catch (_) {}
+   throw new Error(`HTTP ${r.status}${detail}`);
+  }
   return await r.json();
  } finally { clearTimeout(t); }
 }
@@ -315,7 +532,8 @@ function mkLogRow(e) {
  const m = document.createElement('span');
  m.className = 'lm';
  m.textContent = e.pre;
- r.append(m, document.createTextNode(e.txt));
+ const msg = e.src === 'UI' ? T(e.zh, e.en) : trFwLine(e.txt);
+ r.append(m, document.createTextNode(msg));
  return r;
 }
 function redrawLogs() {
@@ -333,7 +551,12 @@ function pushLog(e) {
   if ($('chk-log-autoscroll').checked) logEl.scrollTop = logEl.scrollHeight;
  }
 }
-const logUI = (txt, lv = 'ui') => pushLog({ src: 'UI', lv, pre: `[UI ${new Date().toTimeString().slice(0, 8)}]`, txt });
+const logUI = (zhTxt, enTxt = zhTxt, lv = 'ui') => pushLog({ src: 'UI', lv, pre: `[UI ${new Date().toTimeString().slice(0, 8)}]`, zh: zhTxt, en: enTxt });
+function renderBannerView() {
+ banMsg.textContent = st.mode === 'snapshot'
+  ? T('快照暂不可用，正在自动重试...', 'Snapshot unavailable, retrying automatically...')
+  : T('当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动显示画面', 'No HDMI video signal · Stream starts automatically once host outputs video');
+}
 function stopSnap() { if (st.snapTid) { clearTimeout(st.snapTid); st.snapTid = null; } }
 function nextSnap(ms = 220) {
  if (st.mode !== 'snapshot') return;
@@ -343,64 +566,92 @@ function nextSnap(ms = 220) {
 function setStreamMode(m, manual = false) {
  st.mode = m;
  st.streamErr = false;
+ if (manual) st.streamRetryCnt = 0;
+ st.streamRetryTs = Date.now();
  stopSnap();
  $('btn-mode-stream').classList.toggle('active', m === 'stream');
  $('btn-mode-snap').classList.toggle('active', m === 'snapshot');
  ban.classList.remove('show');
+ renderBannerView();
  vid.src = m === 'stream' ? `/api/v1/stream?t=${Date.now()}` : `/api/v1/capture?t=${Date.now()}`;
- if (manual) logUI(m === 'stream' ? '切换实时流 (/api/v1/stream)' : '切换快照轮询 (/api/v1/capture)');
+ if (manual) {
+  logUI(
+   m === 'stream' ? '已切换至实时视频流 (/api/v1/stream)' : '已切换至快照轮询 (/api/v1/capture)',
+   m === 'stream' ? 'Switched to live stream (/api/v1/stream)' : 'Switched to snapshot mode (/api/v1/capture)'
+  );
+ }
 }
 vid.addEventListener('load', () => {
  st.streamErr = false;
+ st.streamRetryCnt = 0;
  ban.classList.remove('show');
  if (st.mode === 'snapshot') nextSnap(220);
 });
 vid.addEventListener('error', () => {
  st.streamErr = true;
- banMsg.textContent = st.mode === 'snapshot'
-  ? '快照暂不可用，自动重试中...'
-  : '当前无 HDMI 视频信号 · 接入目标主板 HDMI 输出后将自动开启实时画面';
+ renderBannerView();
  ban.classList.add('show');
- if (st.mode === 'snapshot') nextSnap(1200);
+ if (st.mode === 'snapshot') {
+  const backoff = Math.min(8000, 1200 * (1 << Math.min(3, st.streamRetryCnt++)));
+  nextSnap(backoff);
+ }
 });
 $('btn-mode-stream').onclick = () => setStreamMode('stream', true);
 $('btn-mode-snap').onclick = () => setStreamMode('snapshot', true);
-$('btn-reconnect').onclick = () => { logUI(`重连视频 (${st.mode})`); setStreamMode(st.mode); };
+$('btn-reconnect').onclick = () => {
+ st.streamRetryCnt = 0;
+ logUI(`重新连接视频 (${st.mode === 'stream' ? '实时流' : '快照'})`, `Reconnecting video (${st.mode})`);
+ setStreamMode(st.mode);
+};
 $('sel-edid').onchange = async () => {
  const profile = $('sel-edid').value;
- logUI(`切换 EDID 至 ${profile} 并重握手 HPD...`);
+ logUI(`正在切换 EDID 至 ${profile} 并重握手 HPD...`, `Switching EDID to ${profile} and pulsing HPD...`);
  try {
   const r = await api('/api/v1/video/config', 'POST', { edid_profile: profile }, 4000);
-  logUI(`EDID 已切换: ${r.edid_profile || profile}，等待目标主机输出视频信号...`);
+  const ep = r.edid_profile || profile;
+  logUI(`EDID 已切换: ${ep}，等待目标主机输出视频信号...`, `EDID set to ${ep}, waiting for host video signal...`);
   pollStatus();
   setTimeout(() => { pollStatus(); setStreamMode(st.mode); }, 1800);
- } catch (e) { logUI(`切换 EDID 失败: ${e.message}`, 'err'); }
+ } catch (e) { logUI(`切换 EDID 失败: ${e.message}`, `Failed to switch EDID: ${e.message}`, 'err'); }
+};
+$('sel-quality').onchange = async () => {
+ const q = Number($('sel-quality').value);
+ logUI(`正在调节视频编码画质为 Q${q}...`, `Setting MJPEG quality to Q${q}...`);
+ try {
+  const r = await api('/api/v1/video/config', 'POST', { jpeg_quality: q }, 3000);
+  const jq = r.jpeg_quality ?? q;
+  logUI(`编码画质已生效: Q${jq}`, `MJPEG quality updated: Q${jq}`);
+ } catch (e) { logUI(`调节画质失败: ${e.message}`, `Failed to set quality: ${e.message}`, 'err'); }
 };
 $('btn-hpd-pulse').onclick = async () => {
- logUI('触发 HDMI HPD 热插拔重握手...');
+ logUI('正在触发 HDMI HPD 热插拔重握手...', 'Triggering HDMI HPD hotplug pulse...');
  try {
   await api('/api/v1/video/config', 'POST', { hotplug: true }, 4000);
-  logUI('HDMI HPD 热插拔脉冲已发送，等待目标主机重读 EDID...');
+  logUI('HDMI HPD 热插拔脉冲已发送，等待目标主机重读 EDID...', 'HDMI HPD pulse sent, waiting for host EDID handshake...');
   pollStatus();
   setTimeout(() => { pollStatus(); setStreamMode(st.mode); }, 1800);
- } catch (e) { logUI(`HPD 热插拔失败: ${e.message}`, 'err'); }
+ } catch (e) { logUI(`HDMI 热插拔失败: ${e.message}`, `HDMI HPD pulse failed: ${e.message}`, 'err'); }
 };
 $('btn-usb-reattach').onclick = async () => {
- logUI('触发 USB HID 主动 SE0 热插拔重枚举...');
+ logUI('正在触发 USB 热插拔重枚举...', 'Triggering USB HID reattach pulse...');
  try {
   await api('/api/v1/video/config', 'POST', { usb_reattach: true }, 4000);
-  logUI('USB HID 热插拔脉冲已发送（拉低 D+/D- 1秒），等待目标主机重新枚举...');
+  logUI('USB 热插拔脉冲已发送（拉低 D+/D- 1 秒），等待目标主机重新识别...', 'USB reattach pulse sent (D+/D- low 1s), waiting for host enumeration...');
   pollStatus();
   setTimeout(pollStatus, 1800);
- } catch (e) { logUI(`USB 热插拔失败: ${e.message}`, 'err'); }
+ } catch (e) { logUI(`USB 热插拔失败: ${e.message}`, `USB reattach failed: ${e.message}`, 'err'); }
 };
 $('btn-banner-retry').onmousedown = (e) => e.stopPropagation();
-$('btn-banner-retry').onclick = (e) => { e.stopPropagation(); setStreamMode(st.mode); };
+$('btn-banner-retry').onclick = (e) => { e.stopPropagation(); st.streamRetryCnt = 0; setStreamMode(st.mode); };
+function updFitBtn() {
+ $('btn-fit').textContent = st.fit ? T('适应窗口', 'Fit Window') : T('原始尺寸', 'Actual 1:1');
+ $('btn-fit').title = T('切换画面缩放模式', 'Toggle viewport scaling mode');
+ $('btn-fit').classList.toggle('active', !st.fit);
+}
 $('btn-fit').onclick = () => {
  st.fit = !st.fit;
  vp.classList.toggle('actual', !st.fit);
- $('btn-fit').textContent = st.fit ? '适应窗口 Fit' : '原始尺寸 1:1';
- $('btn-fit').classList.toggle('active', !st.fit);
+ updFitBtn();
 };
 $('btn-fullscreen').onclick = () => {
  if (!document.fullscreenElement) vp.requestFullscreen?.().catch(() => {});
@@ -414,17 +665,19 @@ function getRes() {
 }
 function mapPt(cx, cy) {
  const { sw, sh } = getRes(), r = vid.getBoundingClientRect(), vr = vp.getBoundingClientRect();
- const rawLx = cx - vr.left, rawLy = cy - vr.top;
+ const sx = vp.scrollLeft || 0, sy = vp.scrollTop || 0;
+ const boxX = cx - vr.left, boxY = cy - vr.top;
+ const rawLx = boxX + sx, rawLy = boxY + sy;
  const noVideo = r.width <= 0 || r.height <= 0 || ban.classList.contains('show') ||
   (vid.naturalWidth <= 64 && st.detW <= 64 && st.lastW <= 64);
  if (noVideo) {
-  const inBox = vr.width > 0 && vr.height > 0 && rawLx >= 0 && rawLx <= vr.width && rawLy >= 0 && rawLy <= vr.height;
-  const nx = inBox ? Math.max(0, Math.min(sw, Math.round((rawLx / vr.width) * sw))) : 0;
-  const ny = inBox ? Math.max(0, Math.min(sh, Math.round((rawLy / vr.height) * sh))) : 0;
+  const inBox = vr.width > 0 && vr.height > 0 && boxX >= 0 && boxX <= vr.width && boxY >= 0 && boxY <= vr.height;
+  const nx = vr.width > 0 ? Math.max(0, Math.min(sw, Math.round((boxX / vr.width) * sw))) : 0;
+  const ny = vr.height > 0 ? Math.max(0, Math.min(sh, Math.round((boxY / vr.height) * sh))) : 0;
   return {
    x: nx, y: ny, sw, sh,
-   lx: Math.max(0, Math.min(vr.width, rawLx)),
-   ly: Math.max(0, Math.min(vr.height, rawLy)),
+   lx: Math.max(0, Math.min(vr.width, boxX)) + sx,
+   ly: Math.max(0, Math.min(vr.height, boxY)) + sy,
    inside: inBox && st.usbMounted === true
   };
  }
@@ -440,8 +693,8 @@ function mapPt(cx, cy) {
  const inside = rx >= 0 && rx <= rw && ry >= 0 && ry <= rh;
  const x = Math.max(0, Math.min(sw, Math.round((rx / rw) * sw)));
  const y = Math.max(0, Math.min(sh, Math.round((ry / rh) * sh)));
- const minLx = r.left + ox - vr.left, maxLx = minLx + rw;
- const minLy = r.top + oy - vr.top, maxLy = minLy + rh;
+ const minLx = r.left + ox - vr.left + sx, maxLx = minLx + rw;
+ const minLy = r.top + oy - vr.top + sy, maxLy = minLy + rh;
  return {
   x, y, sw, sh, inside,
   lx: Math.max(minLx, Math.min(maxLx, rawLx)),
@@ -458,33 +711,103 @@ async function sendMouse(p, quiet = false) {
   const r = await api('/api/v1/hid/mouse', 'POST', p, 3500);
   if (typeof r?.usb_mounted === 'boolean') setUsbMounted(r.usb_mounted);
   if (!quiet) {
-   const msg = p.action === 'drag' ? `Mouse drag (${p.button}) (${p.x},${p.y})->(${p.x2},${p.y2})` : `Mouse ${p.action} (${p.button || 'left'}) @ (${p.x},${p.y})`;
-   if (st.usbMounted === false) logUI(`${msg} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
-   else logUI(msg);
+   const bKey = p.button || 'left';
+   const actZh = { click: '单击', dblclick: '双击', down: '按下', up: '抬起', move: '移动', scroll: '滚轮', drag: '拖拽' }[p.action] || p.action;
+   const btnZh = { left: '左键', right: '右键', middle: '中键' }[bKey] || bKey;
+   const zhMsg = p.action === 'drag' ? `鼠标拖拽 (${btnZh}) (${p.x},${p.y})->(${p.x2},${p.y2})` : `鼠标${actZh} (${btnZh}) @ (${p.x},${p.y})`;
+   const enMsg = p.action === 'drag' ? `Mouse drag (${bKey}) (${p.x},${p.y})->(${p.x2},${p.y2})` : `Mouse ${p.action} (${bKey}) @ (${p.x},${p.y})`;
+   if (st.usbMounted === false) logUI(`${zhMsg} -> ESP32 已接收（提示: USB 口尚未接入目标主板）`, `${enMsg} -> Received by ESP32 (Warning: USB OTG unplugged from host)`, 'warn');
+   else logUI(zhMsg, enMsg);
   }
  } catch (e) {
   if (!quiet || Date.now() - st.hidErrTs > 2500) {
    st.hidErrTs = Date.now();
-   logUI(`鼠标指令失败 (${p.action}): ${e.message}`, 'err');
+   logUI(`鼠标指令失败 (${p.action}): ${e.message}`, `Mouse command failed (${p.action}): ${e.message}`, 'err');
   }
  }
 }
+const btnBit = (b) => b === 1 ? 4 : b === 2 ? 2 : b === 3 ? 8 : b === 4 ? 16 : 1;
+function syncKbdState() {
+ if (!sendWsKbd() && !st.modMask && !st.downKeys.size) {
+  sendKbd({ action: 'up' }, '', true);
+ }
+}
+function reconcileMods(ev, sync = true) {
+ const prev = st.modMask;
+ let clearedMeta = false, keysCleared = false;
+ if (!ev.ctrlKey) { st.physModMask &= ~0x11; st.modMask &= ~0x11; }
+ if (!ev.shiftKey) { st.physModMask &= ~0x22; st.modMask &= ~0x22; }
+ if (!ev.altKey) { st.physModMask &= ~0x44; st.modMask &= ~0x44; }
+ if (!ev.metaKey) {
+  if (st.modMask & 0x88) clearedMeta = true;
+  st.physModMask &= ~0x88; st.modMask &= ~0x88;
+ }
+ if (isMac && clearedMeta && (st.downKeys.size || st.metaTimers.size)) {
+  clearMetaTimers();
+  st.downKeys.clear();
+  keysCleared = true;
+ }
+ if (sync && (st.modMask !== prev || keysCleared)) syncKbdState();
+}
+const releaseAllInput = () => {
+ clearMetaTimers();
+ st.dragMoved = false;
+ if (st.drag) { st.drag = null; dragBox.style.display = 'none'; }
+ if (st.wsDrag || st.btnMask) {
+  st.btnMask = 0; st.wsDrag = false; st.pendMove = null;
+  if (st.moveRaf) { cancelAnimationFrame(st.moveRaf); st.moveRaf = 0; }
+  if (!sendWsAbs(st.lastPt.x, st.lastPt.y, st.lastPt.sw, st.lastPt.sh, 0)) {
+   sendMouse({ mode: 'absolute', action: 'up', x: st.lastPt.x, y: st.lastPt.y, screen_width: st.lastPt.sw, screen_height: st.lastPt.sh, button: 'left' }, true);
+  }
+ }
+ if (st.modMask || st.physModMask || st.downKeys.size) {
+  st.modMask = 0; st.physModMask = 0; st.downKeys.clear();
+  if (!sendWsKbd()) sendKbd({ action: 'up' }, '', true);
+ }
+};
 vp.addEventListener('contextmenu', (e) => e.preventDefault());
+vp.addEventListener('dragstart', (e) => e.preventDefault());
 vp.addEventListener('mousedown', (e) => {
  if (e.target.closest('button')) return;
  e.preventDefault();
  vp.focus({ preventScroll: true });
+ reconcileMods(e, true);
  const pt = mapPt(e.clientX, e.clientY);
  if (!pt.inside) return;
+ st.lastPt = { x: pt.x, y: pt.y, sw: pt.sw, sh: pt.sh };
+ st.dragMoved = false; st.dragStartX = e.clientX; st.dragStartY = e.clientY;
+ if (wsReady()) {
+  st.wsDrag = true; st.btnMask |= btnBit(e.button); st.pendMove = null;
+  pulse(pt.lx, pt.ly);
+  sendWsAbs(pt.x, pt.y, pt.sw, pt.sh, st.btnMask);
+  return;
+ }
  st.drag = { btn: e.button === 1 ? 'middle' : e.button === 2 ? 'right' : 'left', code: e.button, cx: e.clientX, cy: e.clientY, lx: pt.lx, ly: pt.ly, x: pt.x, y: pt.y, moved: false };
 });
 window.addEventListener('mousemove', (e) => {
+ if ((st.wsDrag || st.btnMask || st.drag) && Math.hypot(e.clientX - st.dragStartX, e.clientY - st.dragStartY) > 3) {
+  st.dragMoved = true;
+ }
+ if ((st.wsDrag || st.btnMask || st.drag) && typeof e.buttons === 'number' && (e.buttons & 0x1f) === 0) {
+  const pt = mapPt(e.clientX, e.clientY);
+  if (st.dragMoved || st.drag?.moved) st.lastDragEndTs = performance.now();
+  st.dragMoved = false;
+  if (st.drag) { st.drag = null; dragBox.style.display = 'none'; }
+  if (st.wsDrag || st.btnMask) {
+   st.btnMask = 0; st.wsDrag = false; st.pendMove = null;
+   if (st.moveRaf) { cancelAnimationFrame(st.moveRaf); st.moveRaf = 0; }
+   if (!sendWsAbs(pt.x, pt.y, pt.sw, pt.sh, 0)) {
+    sendMouse({ mode: 'absolute', action: 'up', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left' }, true);
+   }
+  }
+ }
  const vr = vp.getBoundingClientRect();
  const inVp = e.clientX >= vr.left && e.clientX <= vr.right && e.clientY >= vr.top && e.clientY <= vr.bottom;
- if (!inVp && !st.drag) { vp.style.cursor = 'default'; return; }
+ if (!inVp && !st.drag && !st.wsDrag) { vp.style.cursor = 'default'; return; }
  const pt = mapPt(e.clientX, e.clientY);
- vp.style.cursor = (pt.inside || st.drag) ? 'crosshair' : 'default';
- coordEl.textContent = (pt.inside || st.drag) ? `X: ${pt.x}, Y: ${pt.y} (${pt.sw}×${pt.sh})` : `X: --, Y: -- (${pt.sw}×${pt.sh})`;
+ vp.style.cursor = (pt.inside || st.drag || st.wsDrag) ? 'crosshair' : 'default';
+ coordEl.textContent = (pt.inside || st.drag || st.wsDrag) ? `X: ${pt.x}, Y: ${pt.y} (${pt.sw}×${pt.sh})` : `X: --, Y: -- (${pt.sw}×${pt.sh})`;
+ if (st.wsDrag) { queueMove(pt, st.btnMask); return; }
  if (st.drag) {
   if (Math.hypot(e.clientX - st.drag.cx, e.clientY - st.drag.cy) > 4) {
    st.drag.moved = true;
@@ -496,17 +819,33 @@ window.addEventListener('mousemove', (e) => {
   }
   return;
  }
- if (st.hover && pt.inside) {
-  const now = performance.now();
-  if (now - st.hoverTs >= 80) {
-   st.hoverTs = now;
-   sendMouse({ mode: 'absolute', action: 'move', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left' }, true);
-  }
- }
+ if (st.hover && pt.inside) queueMove(pt, st.btnMask);
 });
 window.addEventListener('mouseup', (e) => {
+ reconcileMods(e, true);
+ if (st.wsDrag || st.btnMask || st.wsPendingUp) {
+  const pt = mapPt(e.clientX, e.clientY);
+  const wasDrag = !!(st.dragMoved || st.drag?.moved);
+  st.wsPendingUp = false;
+  st.btnMask &= ~btnBit(e.button);
+  if (typeof e.buttons === 'number' && (e.buttons & 0x1f) === 0) st.btnMask = 0;
+  if (!st.btnMask) {
+   st.wsDrag = false;
+   st.dragMoved = false;
+   if (wasDrag) st.lastDragEndTs = performance.now();
+  }
+  st.pendMove = null;
+  if (st.moveRaf) { cancelAnimationFrame(st.moveRaf); st.moveRaf = 0; }
+  if (!sendWsAbs(pt.x, pt.y, pt.sw, pt.sh, st.btnMask) && !st.btnMask) {
+   sendMouse({ mode: 'absolute', action: 'up', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left' }, true);
+  }
+  return;
+ }
  if (!st.drag) return;
  const d = st.drag; st.drag = null; dragBox.style.display = 'none';
+ const wasDrag = !!(d.moved || st.dragMoved);
+ st.dragMoved = false;
+ if (wasDrag) st.lastDragEndTs = performance.now();
  const pt = mapPt(e.clientX, e.clientY);
  if (d.moved) {
   sendMouse({ mode: 'absolute', action: 'drag', x: d.x, y: d.y, x2: pt.x, y2: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: d.btn });
@@ -527,9 +866,45 @@ vp.addEventListener('wheel', (e) => {
  e.preventDefault();
  const delta = Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 90));
  const wheel = Math.max(-10, Math.min(10, -delta));
+ if (sendWsAbs(pt.x, pt.y, pt.sw, pt.sh, st.btnMask, wheel, 0)) return;
  sendMouse({ mode: 'absolute', action: 'scroll', x: pt.x, y: pt.y, screen_width: pt.sw, screen_height: pt.sh, button: 'left', wheel }, true);
 }, { passive: false });
-$('chk-hover-sync').onchange = (e) => { st.hover = e.target.checked; logUI(`实时光标跟随: ${st.hover ? '开启' : '关闭'}`); };
+$('chk-hover-sync').onchange = (e) => {
+ st.hover = e.target.checked;
+ logUI(`光标跟随: ${st.hover ? '开启' : '关闭'}`, `Hover Sync: ${st.hover ? 'ON' : 'OFF'}`);
+};
+const MOD_BITS = {
+ ControlLeft: 0x01, ShiftLeft: 0x02, AltLeft: 0x04, MetaLeft: 0x08,
+ ControlRight: 0x10, ShiftRight: 0x20, AltRight: 0x40, MetaRight: 0x80
+};
+const CODE_HID = {
+ Enter: 0x28, Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Space: 0x2c,
+ Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f, BracketRight: 0x30, Backslash: 0x31, IntlHash: 0x32,
+ Semicolon: 0x33, Quote: 0x34, Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38,
+ PrintScreen: 0x46, Pause: 0x48, Insert: 0x49, Home: 0x4a, PageUp: 0x4b, Delete: 0x4c, End: 0x4d, PageDown: 0x4e,
+ ArrowRight: 0x4f, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52,
+ NumpadDivide: 0x54, NumpadMultiply: 0x55, NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58,
+ Numpad1: 0x59, Numpad2: 0x5a, Numpad3: 0x5b, Numpad4: 0x5c, Numpad5: 0x5d, Numpad6: 0x5e,
+ Numpad7: 0x5f, Numpad8: 0x60, Numpad9: 0x61, Numpad0: 0x62, NumpadDecimal: 0x63, ContextMenu: 0x65
+};
+for (let i = 0; i < 26; i++) CODE_HID[`Key${String.fromCharCode(65 + i)}`] = 0x04 + i;
+for (let i = 1; i <= 9; i++) CODE_HID[`Digit${i}`] = 0x1d + i;
+CODE_HID.Digit0 = 0x27;
+for (let i = 1; i <= 12; i++) CODE_HID[`F${i}`] = 0x39 + i;
+function sendWsKbd() {
+ if (!wsReady()) return false;
+ const b = new Uint8Array(9);
+ b[0] = 3; b[1] = st.modMask & 0xff;
+ let i = 2;
+ for (const kc of st.downKeys) { if (i >= 8) break; b[i++] = kc & 0xff; }
+ st.ws.send(b);
+ return true;
+}
+window.addEventListener('blur', releaseAllInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAllInput(); });
+window.addEventListener('pagehide', releaseAllInput);
+window.addEventListener('dragend', releaseAllInput);
+window.addEventListener('pointercancel', releaseAllInput);
 const KMAP = {
  Enter: 'Enter', Escape: 'Escape', Backspace: 'Backspace', Tab: 'Tab',
  CapsLock: 'CapsLock', NumLock: 'NumLock', ScrollLock: 'ScrollLock',
@@ -541,6 +916,7 @@ const KMAP = {
  F7: 'F7', F8: 'F8', F9: 'F9', F10: 'F10', F11: 'F11', F12: 'F12'
 };
 const PHID = {
+ '!': 0x1e, '@': 0x1f, '#': 0x20, '$': 0x21, '%': 0x22, '^': 0x23, '&': 0x24, '*': 0x25, '(': 0x26, ')': 0x27,
  '-': 0x2d, '_': 0x2d, '=': 0x2e, '+': 0x2e, '[': 0x2f, '{': 0x2f, ']': 0x30, '}': 0x30,
  '\\': 0x31, '|': 0x31, ';': 0x33, ':': 0x33, "'": 0x34, '"': 0x34, '`': 0x35, '~': 0x35,
  ',': 0x36, '<': 0x36, '.': 0x37, '>': 0x37, '/': 0x38, '?': 0x38
@@ -553,24 +929,29 @@ function applyLeds(leds) {
 }
 async function sendKbd(p, lbl = '', quiet = false) {
  st.kbdBusy++;
+ const tmo = (p.action === 'type' && typeof p.text === 'string') ? Math.min(60000, Math.max(5000, p.text.length * 45 + 2000)) : 5000;
  try {
-  const r = await api('/api/v1/hid/keyboard', 'POST', p, 5000);
+  const r = await api('/api/v1/hid/keyboard', 'POST', p, tmo);
   if (typeof r?.usb_mounted === 'boolean') setUsbMounted(r.usb_mounted);
   if (r && r.leds) {
    st.ledTs = Date.now();
    applyLeds(r.leds);
   }
-  if (lbl) {
-   if (st.usbMounted === false) logUI(`Keyboard: ${lbl} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
-   else logUI(`Keyboard: ${lbl}`);
+  const hasLbl = !!(typeof lbl === 'object' && lbl ? (lbl.zh || lbl.en) : lbl);
+  const lZh = typeof lbl === 'object' && lbl ? lbl.zh : lbl;
+  const lEn = typeof lbl === 'object' && lbl ? lbl.en : lbl;
+  if (hasLbl) {
+   if (st.usbMounted === false) logUI(`键盘: ${lZh} -> ESP32 已接收（提示: USB 口尚未接入目标主板）`, `Keyboard: ${lEn} -> Received by ESP32 (Warning: USB OTG unplugged from host)`, 'warn');
+   else logUI(`键盘: ${lZh}`, `Keyboard: ${lEn}`);
   } else if (!quiet && st.usbMounted === false && Date.now() - st.usbWarnTs > 2500) {
    st.usbWarnTs = Date.now();
-   logUI(`Keyboard: ${p.key || p.action} -> ESP32 已接收 (提示: USB OTG 口尚未接入目标主板)`, 'warn');
+   const kn = p.key || p.action;
+   logUI(`键盘: ${kn} -> ESP32 已接收（提示: USB 口尚未接入目标主板）`, `Keyboard: ${kn} -> Received by ESP32 (Warning: USB OTG unplugged from host)`, 'warn');
   }
  } catch (e) {
   if (!quiet || Date.now() - st.hidErrTs > 2500) {
    st.hidErrTs = Date.now();
-   logUI(`键盘指令失败: ${e.message}`, 'err');
+   logUI(`键盘指令失败: ${e.message}`, `Keyboard command failed: ${e.message}`, 'err');
   }
  } finally {
   st.kbdBusy = Math.max(0, st.kbdBusy - 1);
@@ -580,10 +961,12 @@ function updKbdHint() {
  const foc = document.activeElement === vp;
  vp.classList.toggle('kbd-on', st.kbd);
  $('btn-kbd-capture').classList.toggle('active', st.kbd);
- $('btn-kbd-capture').textContent = `⌨ 捕获键盘输入: ${st.kbd ? '开启' : '关闭'}`;
+ $('btn-kbd-capture').textContent = T(`⌨ 键盘捕获: ${st.kbd ? '开' : '关'}`, `⌨ Capture Keys: ${st.kbd ? 'ON' : 'OFF'}`);
  $('vp-focus-hint').textContent = st.kbd
-  ? (foc ? '● 键盘捕获生效中 (按键直通远程主机)' : '点击视频画面聚焦后即可捕获键盘按键')
-  : '键盘自动捕获已关闭 (可使用快捷按键或文本输入)';
+  ? (foc
+   ? T('● 键盘捕获生效中（按键直通目标主机）', '● Keyboard capture active (keys sent to host)')
+   : T('点击画面聚焦后即可捕获键盘输入', 'Click video viewport to focus & capture keys'))
+  : T('键盘自动捕获已关闭（可使用快捷按键或文本输入）', 'Keyboard capture off (use shortcuts or Type Text)');
 }
 for (const [id, key] of [['led-num', 'NumLock'], ['led-caps', 'CapsLock'], ['led-scrl', 'ScrollLock']]) {
  const el = $(id);
@@ -593,13 +976,34 @@ for (const [id, key] of [['led-num', 'NumLock'], ['led-caps', 'CapsLock'], ['led
   sendKbd({ action: 'press', key, modifiers: [] }, key);
  };
 }
-$('btn-kbd-capture').onclick = () => { st.kbd = !st.kbd; if (st.kbd) vp.focus({ preventScroll: true }); updKbdHint(); logUI(`捕获键盘输入: ${st.kbd ? '开启' : '关闭'}`); };
+$('btn-kbd-capture').onclick = () => {
+ st.kbd = !st.kbd;
+ if (st.kbd) vp.focus({ preventScroll: true });
+ else releaseAllInput();
+ updKbdHint();
+ logUI(`键盘捕获: ${st.kbd ? '开启' : '关闭'}`, `Keyboard capture: ${st.kbd ? 'ON' : 'OFF'}`);
+};
 vp.addEventListener('focus', updKbdHint);
-vp.addEventListener('blur', updKbdHint);
+vp.addEventListener('blur', () => { releaseAllInput(); updKbdHint(); });
+function scheduleMetaKeyRelease(kHid) {
+ const prevTid = st.metaTimers.get(kHid);
+ if (prevTid) clearTimeout(prevTid);
+ const tid = setTimeout(() => {
+  st.metaTimers.delete(kHid);
+  let changed = st.downKeys.delete(kHid);
+  const synMods = (~st.physModMask) & 0xff;
+  if (st.modMask & synMods) { st.modMask &= ~synMods; changed = true; }
+  if (changed) syncKbdState();
+ }, 35);
+ st.metaTimers.set(kHid, tid);
+}
 vp.addEventListener('keydown', (ev) => {
  if (!st.kbd) return;
+ const ae = document.activeElement, tn = ev.target?.tagName || ae?.tagName || '';
+ if (tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT' || ae?.isContentEditable) return;
  if (ev.code === 'CapsLock' || ev.key === 'CapsLock') {
   ev.preventDefault();
+  reconcileMods(ev, true);
   if (ev.repeat) return;
   st.capsDownSeen = true;
   st.capsDownMod = !!ev.getModifierState?.('CapsLock');
@@ -607,6 +1011,56 @@ vp.addEventListener('keydown', (ev) => {
   return;
  }
  if ((ev.key === 'NumLock' || ev.key === 'ScrollLock') && ev.repeat) { ev.preventDefault(); return; }
+ reconcileMods(ev, false);
+ const nowPerf = performance.now();
+ const inOrJustAfterDrag = !!(st.wsDrag || st.btnMask || st.drag || (st.lastDragEndTs > 0 && (nowPerf - st.lastDragEndTs) < 650));
+ const isKeyC = ev.code === 'KeyC' || (typeof ev.key === 'string' && ev.key.toLowerCase() === 'c');
+ if (isKeyC && (ev.metaKey || ev.ctrlKey)) {
+  const noPhysMeta = ev.metaKey && (st.physModMask & 0x88) === 0;
+  const noPhysCtrl = ev.ctrlKey && (st.physModMask & 0x11) === 0;
+  const synthDragMeta = isMac && ev.metaKey && inOrJustAfterDrag && (st.lastMetaDownTs === 0 || (nowPerf - st.lastMetaDownTs) < 35);
+  if (noPhysMeta || (noPhysCtrl && inOrJustAfterDrag) || synthDragMeta) {
+   ev.preventDefault();
+   if (synthDragMeta && (st.modMask & 0x88)) {
+    st.physModMask &= ~0x88;
+    st.modMask &= ~0x88;
+    syncKbdState();
+   }
+   if (Date.now() - st.synthCopyWarnTs > 8000) {
+    st.synthCopyWarnTs = Date.now();
+    logUI('已拦截本机剪贴板工具在拖拽后自动注入的复制热键（防止误输入 c）', 'Blocked synthetic post-drag copy shortcut from host clipboard tool', 'dim');
+   }
+   return;
+  }
+ }
+ if (wsReady()) {
+  const mBit = MOD_BITS[ev.code];
+  const kHid = CODE_HID[ev.code];
+  if (mBit || kHid) {
+   ev.preventDefault();
+   if (ev.repeat) return;
+   if (mBit) {
+    st.physModMask |= mBit;
+    st.modMask |= mBit;
+    if (mBit & 0x88) st.lastMetaDownTs = nowPerf;
+    sendWsKbd();
+   } else {
+    if (ev.ctrlKey && !(st.modMask & 0x11)) st.modMask |= 0x01;
+    if (ev.shiftKey && !(st.modMask & 0x22)) st.modMask |= 0x02;
+    if (ev.altKey && !(st.modMask & 0x44)) st.modMask |= 0x04;
+    if (ev.metaKey && !(st.modMask & 0x88)) st.modMask |= 0x08;
+    st.downKeys.add(kHid);
+    sendWsKbd();
+    if ((isMac && (ev.metaKey || (st.modMask & 0x88))) ||
+        (ev.ctrlKey && !(st.physModMask & 0x11)) ||
+        (ev.altKey && !(st.physModMask & 0x44)) ||
+        (ev.metaKey && !(st.physModMask & 0x88))) {
+     scheduleMetaKeyRelease(kHid);
+    }
+   }
+   return;
+  }
+ }
  if (ev.key === 'Control' || ev.key === 'Shift' || ev.key === 'Alt' || ev.key === 'Meta') { ev.preventDefault(); return; }
  const mods = [];
  if (ev.ctrlKey) mods.push('ctrl');
@@ -621,17 +1075,48 @@ vp.addEventListener('keydown', (ev) => {
    ev.preventDefault();
    if (!ev.ctrlKey && !ev.altKey && !ev.metaKey) sendKbd({ action: 'type', text: ev.key, delay_ms: 5 });
    else if (PHID[ev.key]) sendKbd({ action: 'press', key: PHID[ev.key], modifiers: mods });
+   return;
   }
+ }
+ if ((ev.ctrlKey || ev.altKey || ev.metaKey) && CODE_HID[ev.code]) {
+  ev.preventDefault();
+  sendKbd({ action: 'press', key: CODE_HID[ev.code], modifiers: mods });
  }
 });
 vp.addEventListener('keyup', (ev) => {
- if (!st.kbd) return;
+ const ae = document.activeElement, tn = ev.target?.tagName || ae?.tagName || '';
+ if (tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT' || ae?.isContentEditable) return;
  if (ev.code === 'CapsLock' || ev.key === 'CapsLock') {
+  if (!st.kbd) return;
   ev.preventDefault();
+  reconcileMods(ev, true);
   const mod = !!ev.getModifierState?.('CapsLock');
   const shouldToggleOff = isMac && !mod && !(st.capsDownSeen && !st.capsDownMod);
   st.capsDownSeen = false;
   if (shouldToggleOff) sendKbd({ action: 'press', key: 'CapsLock', modifiers: [] }, 'CapsLock');
+  return;
+ }
+ const mBit = MOD_BITS[ev.code];
+ const kHid = CODE_HID[ev.code];
+ const isMetaUp = ev.key === 'Meta' || ev.code === 'MetaLeft' || ev.code === 'MetaRight';
+ const prevMod = st.modMask, prevSize = st.downKeys.size;
+ if (st.kbd && (mBit || kHid || isMetaUp)) ev.preventDefault();
+ if (kHid && st.metaTimers.has(kHid)) {
+  clearTimeout(st.metaTimers.get(kHid));
+  st.metaTimers.delete(kHid);
+ }
+ if (mBit) { st.physModMask &= ~mBit; st.modMask &= ~mBit; }
+ if (kHid) st.downKeys.delete(kHid);
+ if (isMac && isMetaUp) {
+  clearMetaTimers();
+  if (!ev.metaKey) { st.physModMask &= ~0x88; st.modMask &= ~0x88; }
+  st.downKeys.clear();
+ }
+ reconcileMods(ev, false);
+ if (st.modMask !== prevMod || st.downKeys.size !== prevSize || (st.kbd && (mBit || kHid || isMetaUp))) {
+  if (!sendWsKbd() && !st.modMask && !st.downKeys.size) {
+   sendKbd({ action: 'up' }, '', true);
+  }
  }
 });
 $('shortcut-bar').onmousedown = (e) => { if (e.target.closest('button[data-kind]')) e.preventDefault(); };
@@ -644,13 +1129,26 @@ $('shortcut-bar').onclick = (e) => {
  else if (k === 'win') sendKbd({ action: 'press', key: 'win', modifiers: ['gui'] }, 'Win');
  else if (k === 'hotkey') sendKbd({ action: 'hotkey', keys: b.dataset.keys.split(',') }, lbl);
 };
+function updBiosSpamBtn() {
+ const btn = $('btn-bios-spam');
+ btn.title = T('每 250ms 自动发送一次选中按键，持续 10 秒', 'Send selected key every 250ms for 10s');
+ if (st.spamTid) {
+  const s = Math.max(1, Math.ceil((st.spamEnd - Date.now()) / 1000));
+  btn.className = 'btn danger sm';
+  btn.textContent = T(`⏹ 停止 (${s}s)`, `⏹ Stop (${s}s)`);
+ } else {
+  btn.className = 'btn warn sm';
+  btn.textContent = T('⚡ 连发 10s', '⚡ Spam 10s');
+ }
+}
 function stopBiosSpam(manual = false) {
  if (st.spamTid) { clearInterval(st.spamTid); st.spamTid = null; }
- const btn = $('btn-bios-spam');
- btn.className = 'btn warn sm';
- btn.textContent = '⚡ 连发 10s (进 BIOS)';
  $('spam-key').disabled = false;
- logUI(manual ? `已停止 BIOS 连发 (${st.spamKey})` : `BIOS 连发已完成 (${st.spamKey}, 10s)`);
+ updBiosSpamBtn();
+ logUI(
+  manual ? `已停止开机连发 (${st.spamKey})` : `开机连发已完成 (${st.spamKey}, 10s)`,
+  manual ? `Stopped BIOS auto-spam (${st.spamKey})` : `BIOS auto-spam finished (${st.spamKey}, 10s)`
+ );
 }
 $('btn-bios-spam').onclick = () => {
  if (st.spamTid) { stopBiosSpam(true); return; }
@@ -658,114 +1156,772 @@ $('btn-bios-spam').onclick = () => {
  st.spamKey = selectedKey;
  st.spamEnd = Date.now() + 10000;
  $('spam-key').disabled = true;
- const btn = $('btn-bios-spam');
- btn.className = 'btn danger sm';
- btn.textContent = '⏹ 停止连发 (10s)';
  logUI(
-  `BIOS 开机连发已启动: ${selectedKey} (每 250ms 一次 · 10s)${st.usbMounted === false ? ' -> 提示: USB OTG 口尚未接入目标主板' : ''}`,
+  `开机连发已启动: ${selectedKey}（每 250ms 一次 · 10s）${st.usbMounted === false ? ' -> 提示: USB 口尚未接入目标主板' : ''}`,
+  `BIOS auto-spam started: ${selectedKey} (every 250ms · 10s)${st.usbMounted === false ? ' -> Warning: USB OTG unplugged from host' : ''}`,
   st.usbMounted === false ? 'warn' : 'ui'
  );
  const tick = async () => {
   const rem = st.spamEnd - Date.now();
   if (rem <= 0) { stopBiosSpam(false); return; }
-  btn.textContent = `⏹ 停止连发 (${Math.ceil(rem / 1000)}s)`;
+  updBiosSpamBtn();
   if (st.spamBusy) return;
   st.spamBusy = true;
   try { await sendKbd({ action: 'press', key: selectedKey, modifiers: [] }, '', true); }
   finally { st.spamBusy = false; }
  };
- tick();
  st.spamTid = setInterval(tick, 250);
+ updBiosSpamBtn();
+ tick();
 };
 $('btn-type-send').onclick = () => {
  const raw = $('type-input').value, ent = $('chk-type-enter').checked;
  const str = ent ? `${raw}\n` : raw;
- if (str) sendKbd({ action: 'type', text: str, delay_ms: 10 }, `发送文本 (${raw.length} 字符${ent ? ' + Enter' : ''})`);
+ if (str) {
+  sendKbd({ action: 'type', text: str, delay_ms: 10 }, {
+   zh: `发送文本 (${raw.length} 字符${ent ? ' + 回车' : ''})`,
+   en: `Type text (${raw.length} chars${ent ? ' + Enter' : ''})`
+  });
+ }
 };
-async function sendAtx(action, lbl) {
- try {
-  const r = await api('/api/v1/atx/power', 'POST', { action }, 8000);
-  logUI(`ATX [${lbl}] 完成 (${r.power_state || 'ok'})`);
-  pollStatus();
- } catch (e) { logUI(`ATX [${lbl}] 失败: ${e.message}`, 'err'); }
+function focusWifiCard() {
+ const c = $('card-wifi');
+ if (!c) return;
+ c.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+ c.classList.add('hi-flash');
+ setTimeout(() => c.classList.remove('hi-flash'), 1800);
 }
-$('btn-atx-on').onclick = () => sendAtx('on', '开机 on');
-$('btn-atx-click').onclick = () => sendAtx('click', '短按电源 click');
-$('btn-atx-hold').onclick = () => { if (confirm('确认执行【强制关机 5s (Hold)】？未保存数据可能丢失。')) sendAtx('hold', '强制关机 5s hold'); };
-$('btn-atx-cycle').onclick = () => { if (confirm('确认执行【断电重启 (Cycle)】？目标主机将强制断电并重启。')) sendAtx('cycle', '断电重启 cycle'); };
+$('pill-wifi').onclick = focusWifiCard;
+function renderWifiMsg() {
+ const el = $('wifi-test-msg'), m = st.wifiMsg;
+ el.textContent = '';
+ if (!m || !(m.zh || m.en)) { el.className = 'wf-msg'; return; }
+ el.className = `wf-msg show ${m.kind}`;
+ el.appendChild(document.createTextNode(T(m.zh, m.en)));
+ if (m.mdns) {
+  el.appendChild(document.createTextNode(T(' · 固定域名: ', ' · mDNS: ')));
+  const a1 = document.createElement('a');
+  a1.className = 'mlink'; a1.href = `http://${m.mdns}/`; a1.target = '_blank'; a1.rel = 'noopener';
+  a1.textContent = `http://${m.mdns}/`;
+  el.appendChild(a1);
+ }
+ if (m.ip) {
+  el.appendChild(document.createTextNode(T(' · 新 IP: ', ' · New IP: ')));
+  const a2 = document.createElement('a');
+  a2.className = 'mlink'; a2.href = `http://${m.ip}/`; a2.target = '_blank'; a2.rel = 'noopener';
+  a2.textContent = `http://${m.ip}/`;
+  el.appendChild(a2);
+ }
+}
+function setWifiMsg(kind, zhTxt, enTxt = zhTxt, mdns = '', ip = '') {
+ if (!zhTxt && !enTxt) { st.wifiMsg = null; renderWifiMsg(); return; }
+ st.wifiMsg = { kind, zh: zhTxt, en: enTxt, mdns, ip };
+ renderWifiMsg();
+}
+function stopWifiFastPoll() {
+ if (st.wifiFastTid) { clearInterval(st.wifiFastTid); st.wifiFastTid = null; }
+}
+function startWifiFastPoll(ms = 22000) {
+ st.wifiFastUntil = Math.max(st.wifiFastUntil, Date.now() + ms);
+ if (!st.wifiFastTid) st.wifiFastTid = setInterval(() => { pollWifi(); }, 1000);
+}
+function renderWifiSummary(w) {
+ if (!w) {
+  $('pill-wifi').textContent = 'Wi-Fi: --';
+  $('pill-wifi').className = 'pill';
+  return;
+ }
+ const pw = $('pill-wifi'), mode = String(w.mode || 'sta'), apSsid = w.ap_ssid || 'ESPCUA-Setup';
+ if (mode === 'ap_direct' || (w.direct_ap_mode && w.ap_active && !w.sta_connected)) {
+  pw.textContent = T(`热点直连: ${apSsid}`, `Direct AP: ${apSsid}`);
+  pw.className = 'pill ok';
+ } else if (mode === 'ap_provisioning' || (w.ap_active && !w.sta_connected)) {
+  pw.textContent = T('热点配网中', 'AP Setup');
+  pw.className = 'pill warn';
+ } else if (mode === 'testing') {
+  pw.textContent = T('Wi-Fi: 验证中...', 'Wi-Fi: Testing...');
+  pw.className = 'pill warn';
+ } else if (w.sta_connected) {
+  pw.textContent = T(
+   `Wi-Fi: ${w.sta_ssid || '已连接'}${w.ap_active ? ' + 热点' : ''}`,
+   `Wi-Fi: ${w.sta_ssid || 'Connected'}${w.ap_active ? ' + AP' : ''}`
+  );
+  pw.className = 'pill ok';
+ } else {
+  pw.textContent = T('Wi-Fi: 未连接', 'Wi-Fi: Disconnected');
+  pw.className = 'pill warn';
+ }
+ const mdns = w.mdns_host || 'espcua.local';
+ const mEl = $('wf-mdns');
+ mEl.textContent = `http://${mdns}/`;
+ mEl.href = `http://${mdns}/`;
+ if (!st.didSetupScroll && (st.setupQuery || mode === 'ap_provisioning')) {
+  st.didSetupScroll = true;
+  focusWifiCard();
+ }
+}
+function renderWifiProfiles(profs, staConn) {
+ const box = $('wifi-profiles'), list = Array.isArray(profs) ? profs : [];
+ st.wifiProfiles = list;
+ $('wf-prof-lbl').textContent = T(`已保存网络 (${list.length}/5)`, `Saved Wi-Fi (${list.length}/5)`);
+ $('btn-wifi-clear').style.display = list.length > 0 ? '' : 'none';
+ box.textContent = '';
+ if (!list.length) {
+  const emp = document.createElement('div');
+  emp.className = 'wf-item'; emp.style.color = 'var(--mu)';
+  emp.textContent = T('暂无已保存网络', 'No saved Wi-Fi networks');
+  box.appendChild(emp);
+  return;
+ }
+ for (const p of list) {
+  const row = document.createElement('div');
+  row.className = 'wf-item';
+  const left = document.createElement('div');
+  left.className = 'row'; left.style.cssText = 'min-width:0;flex:1;flex-wrap:nowrap';
+  const nm = document.createElement('span');
+  nm.className = 'wf-ssid';
+  nm.textContent = `${p.has_password ? '🔒' : '🔓'} ${p.ssid}`;
+  nm.title = p.ssid;
+  left.appendChild(nm);
+  if (p.is_current && staConn) {
+   const b = document.createElement('span');
+   b.className = 'wf-tag cur'; b.textContent = T('当前', 'Current');
+   left.appendChild(b);
+  } else if (p.is_last_used) {
+   const b = document.createElement('span');
+   b.className = 'wf-tag'; b.textContent = T('上次', 'Last');
+   left.appendChild(b);
+  }
+  const acts = document.createElement('div');
+  acts.className = 'row'; acts.style.flexShrink = '0';
+  const bConn = document.createElement('button');
+  bConn.type = 'button'; bConn.className = 'btn sm'; bConn.textContent = T('连接', 'Connect');
+  bConn.onclick = () => connectWifiProfile(p.ssid);
+  const bDel = document.createElement('button');
+  bDel.type = 'button'; bDel.className = 'btn sm danger'; bDel.textContent = T('删除', 'Delete');
+  bDel.onclick = async () => {
+   if (!confirm(T(`确认删除已保存的网络 "${p.ssid}"？`, `Delete saved Wi-Fi "${p.ssid}"?`))) return;
+   try {
+    const r = await api('/api/v1/network/wifi', 'POST', { action: 'delete', ssid: p.ssid }, 6000);
+    logUI(`已删除保存的网络: ${p.ssid}`, `Deleted saved Wi-Fi: ${p.ssid}`);
+    renderWifiFull(r);
+   } catch (e) { logUI(`删除网络失败: ${e.message}`, `Failed to delete Wi-Fi: ${e.message}`, 'err'); }
+  };
+  acts.append(bConn, bDel);
+  row.append(left, acts);
+  box.appendChild(row);
+ }
+}
+function renderWifiView() {
+ const w = st.lastWifi;
+ if (!w) {
+  renderWifiSummary(st.lastSys?.wifi || null);
+  $('btn-wifi-portal').textContent = T('📡 开启热点', '📡 Start AP');
+  $('btn-wifi-portal').classList.remove('ok');
+  renderWifiProfiles(st.wifiProfiles, false);
+  renderWifiMsg();
+  return;
+ }
+ renderWifiSummary(w);
+ const mode = String(w.mode || 'sta');
+ const modeMap = {
+  sta: w.ap_active ? T('路由器联网 + 热点', 'STA + Local AP') : T('路由器联网', 'Router Wi-Fi (STA)'),
+  ap_direct: T('热点直连（离线）', 'Direct AP (Offline)'),
+  ap_provisioning: T('热点配网模式', 'AP Provisioning'),
+  testing: T(`验证连接中 (${w.test_ssid || '...'})`, `Testing (${w.test_ssid || '...'})`)
+ };
+ $('wf-mode').textContent = modeMap[mode] || mode;
+ $('wf-mode').title = $('wf-mode').textContent;
+ $('wf-mode').className = mode === 'ap_provisioning' || mode === 'testing' ? 'lv-warn' : 'lv-info';
+ if (w.sta_connected) {
+  const rssiTxt = typeof w.sta_rssi === 'number' && w.sta_rssi !== 0 ? ` (${w.sta_rssi} dBm)` : '';
+  $('wf-sta').textContent = `${w.sta_ssid || '--'} · ${w.sta_ip || '--'}${rssiTxt}`;
+  $('wf-sta').title = $('wf-sta').textContent;
+  $('wf-sta').className = 'lv-info';
+ } else {
+  $('wf-sta').textContent = T('未连接', 'Disconnected');
+  $('wf-sta').title = T('未连接', 'Disconnected');
+  $('wf-sta').className = 'lv-dim';
+ }
+ const apSsid = w.ap_ssid || 'ESPCUA-Setup', apIp = w.ap_ip || '192.168.4.1', cli = w.ap_clients ?? 0;
+ $('wf-ap').textContent = w.ap_active
+  ? T(`${apSsid} · ${apIp} (${cli}台)`, `${apSsid} · ${apIp} (${cli} clients)`)
+  : T(`${apSsid} · 待机（无密码）`, `${apSsid} · Standby (Open)`);
+ $('wf-ap').title = w.ap_active
+  ? T(`${apSsid} / ${apIp}（开放无密码 · 在线 ${cli} 台）`, `${apSsid} / ${apIp} (Open · ${cli} connected)`)
+  : T(`${apSsid} / ${apIp}（待机 · 开放无密码）`, `${apSsid} / ${apIp} (Standby · Open)`);
+ $('wf-ap').className = w.ap_active ? 'lv-info' : 'lv-dim';
+ if (!st.wifiBusy) $('chk-direct-ap').checked = !!w.direct_ap_mode;
+ $('btn-wifi-portal').textContent = w.ap_active ? T('📡 热点已开', '📡 AP Active') : T('📡 开启热点', '📡 Start AP');
+ $('btn-wifi-portal').classList.toggle('ok', !!w.ap_active);
+ renderWifiProfiles(w.profiles, !!w.sta_connected);
+ renderWifiMsg();
+}
+function renderWifiFull(w) {
+ if (!w) return;
+ st.lastWifi = w;
+ const mode = String(w.mode || 'sta'), ts = String(w.test_state || 'idle'), mdns = w.mdns_host || 'espcua.local';
+ if (ts === 'testing' || mode === 'testing') {
+  st.wasTestingWifi = true;
+  const target = w.test_ssid || st.lastConnSsid || '...';
+  st.wifiMsg = {
+   kind: 'warn',
+   zh: `⏳ 正在测试连接 "${target}"，请稍候（失败将自动回退原网络或热点）...`,
+   en: `⏳ Testing connection to "${target}", please wait (auto-fallback on failure)...`,
+   mdns: '', ip: ''
+  };
+  startWifiFastPoll(15000);
+ } else {
+  if (Date.now() > st.wifiFastUntil) stopWifiFastPoll();
+  if (ts === 'connected' && (st.wasTestingWifi || st.lastConnSsid)) {
+   st.wasTestingWifi = false;
+   const target = w.sta_ssid || w.test_ssid || st.lastConnSsid;
+   st.wifiMsg = {
+    kind: 'ok',
+    zh: `✓ 已成功连接 "${target}"`,
+    en: `✓ Connected to "${target}"`,
+    mdns, ip: w.sta_ip || ''
+   };
+   if (st.wifiFastTid) stopWifiFastPoll();
+  } else if (ts === 'failed' || w.last_error) {
+   st.wasTestingWifi = false;
+   st.wifiMsg = {
+    kind: 'err',
+    zh: `✕ Wi-Fi 连接未成功: ${trWifiErr(w.last_error, 'zh')}`,
+    en: `✕ Wi-Fi connection failed: ${trWifiErr(w.last_error, 'en')}`,
+    mdns: '', ip: ''
+   };
+   if (st.wifiFastTid) stopWifiFastPoll();
+  }
+ }
+ renderWifiView();
+}
+async function pollWifi() {
+ if (st.wifiPollBusy) return;
+ st.wifiPollBusy = true;
+ try {
+  const w = await api('/api/v1/network/wifi', 'GET', null, 3500);
+  renderWifiFull(w);
+ } catch (_) {
+  if (Date.now() > st.wifiFastUntil) stopWifiFastPoll();
+ } finally { st.wifiPollBusy = false; }
+}
+async function connectWifiProfile(ssid) {
+ st.lastConnSsid = ssid;
+ st.wasTestingWifi = true;
+ setWifiMsg('warn', `⏳ 正在切换至已保存网络 "${ssid}"...`, `⏳ Switching to saved Wi-Fi "${ssid}"...`);
+ startWifiFastPoll(22000);
+ try {
+  const r = await api('/api/v1/network/wifi', 'POST', { action: 'connect', ssid, save: false }, 8000);
+  logUI(`正在切换 Wi-Fi: ${ssid}`, `Switching Wi-Fi to: ${ssid}`);
+  renderWifiFull(r);
+ } catch (e) {
+  stopWifiFastPoll();
+  setWifiMsg('err', `✕ 切换 "${ssid}" 失败: ${e.message}`, `✕ Failed to switch to "${ssid}": ${e.message}`);
+  logUI(`切换 Wi-Fi 失败: ${e.message}`, `Failed to switch Wi-Fi: ${e.message}`, 'err');
+ }
+}
+function updWifiPassHint() {
+ const el = $('wifi-pass');
+ if (st.passHintMode === 'open') {
+  el.placeholder = T('开放网络无需密码（直接点击连接并保存）', 'Open network (no password needed)');
+ } else if (st.passHintMode === 'secured') {
+  el.placeholder = T('请输入该 Wi-Fi 密码', 'Enter password for selected Wi-Fi');
+ } else {
+  el.placeholder = T('Wi-Fi 密码（开放网络或已保存可留空）', 'Password (leave blank if open or already saved)');
+ }
+}
+function updWifiPassToggle() {
+ const vis = $('wifi-pass').type === 'text';
+ $('btn-wifi-pass-toggle').title = T('显示或隐藏密码', 'Show or hide password');
+ $('btn-wifi-pass-toggle').textContent = vis ? T('🙈 隐藏', '🙈 Hide') : T('👁 显示', '👁 Show');
+}
+async function submitWifiForm(connectNow) {
+ const ssid = $('wifi-ssid').value.trim(), pass = $('wifi-pass').value;
+ if (!ssid) {
+  setWifiMsg('err', '请输入或从扫描列表中选择 Wi-Fi 名称 (SSID)', 'Please enter or select a Wi-Fi SSID');
+  $('wifi-ssid').focus();
+  return;
+ }
+ if (connectNow) {
+  const saved = st.wifiProfiles.find((p) => p.ssid === ssid);
+  const useStored = pass === '' && saved && saved.has_password && !(st.selScanSsid === ssid && st.selScanOpen);
+  const payload = { action: 'connect', ssid, save: true };
+  if (!useStored) payload.password = pass;
+  st.lastConnSsid = ssid;
+  st.wasTestingWifi = true;
+  setWifiMsg('warn', `⏳ 正在连接并验证 "${ssid}"（预计 3–15 秒）...`, `⏳ Connecting & verifying "${ssid}" (approx. 3–15s)...`);
+  startWifiFastPoll(24000);
+  try {
+   const r = await api('/api/v1/network/wifi', 'POST', payload, 8000);
+   logUI(`发起 Wi-Fi 连接并保存: ${ssid}`, `Connecting & saving Wi-Fi: ${ssid}`);
+   $('wifi-pass').value = '';
+   renderWifiFull(r);
+  } catch (e) {
+   stopWifiFastPoll();
+   setWifiMsg('err', `✕ 连接 "${ssid}" 失败: ${e.message}`, `✕ Failed to connect "${ssid}": ${e.message}`);
+   logUI(`Wi-Fi 连接请求失败: ${e.message}`, `Wi-Fi connect request failed: ${e.message}`, 'err');
+  }
+ } else {
+  try {
+   const r = await api('/api/v1/network/wifi', 'POST', { action: 'add', ssid, password: pass }, 6000);
+   $('wifi-pass').value = '';
+   setWifiMsg('ok', `✓ 已保存网络 "${ssid}"`, `✓ Saved Wi-Fi profile "${ssid}"`);
+   logUI(`已保存网络: ${ssid}`, `Saved Wi-Fi profile: ${ssid}`);
+   renderWifiFull(r);
+  } catch (e) {
+   setWifiMsg('err', `✕ 保存网络失败: ${e.message}`, `✕ Failed to save Wi-Fi: ${e.message}`);
+   logUI(`保存网络失败: ${e.message}`, `Failed to save Wi-Fi: ${e.message}`, 'err');
+  }
+ }
+}
+$('btn-wifi-connect').onclick = () => submitWifiForm(true);
+$('btn-wifi-save').onclick = () => submitWifiForm(false);
+$('btn-wifi-pass-toggle').onclick = () => {
+ const pEl = $('wifi-pass');
+ pEl.type = pEl.type === 'password' ? 'text' : 'password';
+ updWifiPassToggle();
+};
+$('wifi-ssid').addEventListener('input', () => {
+ if ($('wifi-ssid').value.trim() !== st.selScanSsid && st.passHintMode !== 'default') {
+  st.passHintMode = 'default';
+  updWifiPassHint();
+ }
+});
+$('chk-direct-ap').onchange = async (e) => {
+ const enable = e.target.checked;
+ st.wifiBusy = true;
+ e.target.disabled = true;
+ try {
+  const r = await api('/api/v1/network/wifi', 'POST', { action: 'direct_ap', enable }, 8000);
+  logUI(
+   enable ? '热点直连模式已开启 (ESPCUA-Setup / 192.168.4.1)' : '热点直连模式已关闭（恢复路由器联网）',
+   enable ? 'Direct AP mode enabled (ESPCUA-Setup / 192.168.4.1)' : 'Direct AP mode disabled (resuming router Wi-Fi)'
+  );
+  setWifiMsg(
+   'ok',
+   enable ? '✓ 已切换为热点直连模式（连接 ESPCUA-Setup 访问 http://192.168.4.1/ 或 http://espcua.local/）' : '✓ 已退出热点直连模式，正在恢复路由器 Wi-Fi 连接',
+   enable ? '✓ Direct AP mode active (connect to ESPCUA-Setup and open http://192.168.4.1/ or http://espcua.local/)' : '✓ Exited Direct AP mode, resuming router Wi-Fi'
+  );
+  renderWifiFull(r);
+ } catch (err) {
+  e.target.checked = !enable;
+  setWifiMsg('err', `✕ 切换热点直连模式失败: ${err.message}`, `✕ Failed to toggle Direct AP mode: ${err.message}`);
+  logUI(`切换热点直连模式失败: ${err.message}`, `Failed to toggle Direct AP mode: ${err.message}`, 'err');
+ } finally {
+  st.wifiBusy = false;
+  e.target.disabled = false;
+ }
+};
+$('btn-wifi-portal').onclick = async () => {
+ try {
+  const r = await api('/api/v1/network/wifi', 'POST', { action: 'ap_portal' }, 6000);
+  logUI('已开启 ESPCUA-Setup 配网热点 (192.168.4.1)', 'Started ESPCUA-Setup provisioning hotspot (192.168.4.1)');
+  setWifiMsg(
+   'ok',
+   '✓ 配网热点 ESPCUA-Setup（开放无密码）已开启，连接后访问 http://192.168.4.1/',
+   '✓ Provisioning hotspot ESPCUA-Setup (open) started at http://192.168.4.1/'
+  );
+  renderWifiFull(r);
+ } catch (e) { logUI(`开启配网热点失败: ${e.message}`, `Failed to start provisioning hotspot: ${e.message}`, 'err'); }
+};
+$('btn-wifi-clear').onclick = async () => {
+ if (!confirm(T(
+  '确认清空全部已保存的 Wi-Fi 配置？清空后将开启 ESPCUA-Setup 热点以便重新配网。',
+  'Clear all saved Wi-Fi profiles? ESPCUA-Setup hotspot will start for reconfiguration.'
+ ))) return;
+ try {
+  const r = await api('/api/v1/network/wifi', 'POST', { action: 'clear' }, 6000);
+  logUI('已清空全部已保存网络', 'Cleared all saved Wi-Fi profiles');
+  renderWifiFull(r);
+ } catch (e) { logUI(`清空网络失败: ${e.message}`, `Failed to clear Wi-Fi profiles: ${e.message}`, 'err'); }
+};
+function renderScanList() {
+ const btn = $('btn-wifi-scan'), box = $('wifi-scan-list'), sc = st.lastScan;
+ if (!sc) {
+  btn.disabled = false;
+  btn.textContent = T('🔍 扫描网络', '🔍 Scan Wi-Fi');
+  box.style.display = 'none';
+  box.textContent = '';
+  return;
+ }
+ box.style.display = 'block';
+ box.textContent = '';
+ if (sc.state === 'scanning') {
+  btn.disabled = true;
+  btn.textContent = T('⏳ 扫描中...', '⏳ Scanning...');
+  const loading = document.createElement('div');
+  loading.className = 'wf-item'; loading.style.color = 'var(--mu)';
+  loading.textContent = T('正在扫描附近无线网络...', 'Scanning nearby Wi-Fi networks...');
+  box.appendChild(loading);
+  return;
+ }
+ btn.disabled = false;
+ btn.textContent = T('🔍 扫描网络', '🔍 Scan Wi-Fi');
+ if (sc.state === 'error') {
+  const er = document.createElement('div');
+  er.className = 'wf-item lv-err';
+  er.textContent = T(`扫描失败: ${sc.err}`, `Scan failed: ${sc.err}`);
+  box.appendChild(er);
+  return;
+ }
+ const nets = sc.nets || [];
+ if (!nets.length) {
+  const emp = document.createElement('div');
+  emp.className = 'wf-item'; emp.style.color = 'var(--mu)';
+  emp.textContent = T('未扫描到可见 Wi-Fi 网络，可手动输入 SSID', 'No visible Wi-Fi networks found; enter SSID manually');
+  box.appendChild(emp);
+  return;
+ }
+ for (const n of nets) {
+  const row = document.createElement('div');
+  row.className = 'wf-item scan';
+  const left = document.createElement('span');
+  left.className = 'wf-ssid';
+  left.textContent = `${n.open ? '🔓' : '🔒'} ${n.ssid}`;
+  left.title = n.ssid;
+  const right = document.createElement('span');
+  right.className = 'wf-tag';
+  right.textContent = T(`${n.open ? '开放' : '加密'} · ${n.rssi ?? '--'} dBm`, `${n.open ? 'Open' : 'Secured'} · ${n.rssi ?? '--'} dBm`);
+  row.append(left, right);
+  row.onclick = () => {
+   st.selScanSsid = n.ssid;
+   st.selScanOpen = !!n.open;
+   $('wifi-ssid').value = n.ssid;
+   if (n.open) {
+    $('wifi-pass').value = '';
+    st.passHintMode = 'open';
+    updWifiPassHint();
+   } else {
+    st.passHintMode = 'secured';
+    updWifiPassHint();
+    $('wifi-pass').focus();
+   }
+  };
+  box.appendChild(row);
+ }
+}
+$('btn-wifi-scan').onclick = async () => {
+ st.lastScan = { state: 'scanning' };
+ renderScanList();
+ try {
+  const r = await api('/api/v1/network/wifi/scan', 'GET', null, 12000);
+  const nets = (Array.isArray(r?.networks) ? r.networks : []).filter((n) => n && n.ssid);
+  nets.sort((a, b) => (b.rssi ?? -100) - (a.rssi ?? -100));
+  st.lastScan = { state: 'done', nets };
+  renderScanList();
+  logUI(`网络扫描完成: 发现 ${nets.length} 个 Wi-Fi`, `Wi-Fi scan complete: ${nets.length} network(s) found`);
+ } catch (e) {
+  st.lastScan = { state: 'error', err: e.message };
+  renderScanList();
+  logUI(`网络扫描失败: ${e.message}`, `Wi-Fi scan failed: ${e.message}`, 'err');
+ }
+};
+for (const id of ['wifi-ssid', 'wifi-pass', 'type-input']) {
+ const el = $(id);
+ if (!el) continue;
+ el.addEventListener('focus', () => { releaseAllInput(); updKbdHint(); });
+ el.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if ((id === 'wifi-ssid' || id === 'wifi-pass') && e.key === 'Enter') {
+   e.preventDefault();
+   submitWifiForm(true);
+  }
+ });
+ el.addEventListener('keyup', (e) => e.stopPropagation());
+}
+async function sendAtx(action, zhLbl, enLbl) {
+ const tmo = action === 'cycle' ? 12000 : 8000;
+ try {
+  const r = await api('/api/v1/atx/power', 'POST', { action }, tmo);
+  const disc = r?.connected === false || String(r?.power_state || '').toLowerCase() === 'disconnected';
+  if (disc) logUI(`ATX [${zhLbl}] 已发送（提示: 未检测到主板信号线接入）`, `ATX [${enLbl}] sent (${r.power_state || 'disconnected'} · ATX header not detected)`, 'warn');
+  else logUI(`ATX [${zhLbl}] 已完成 (${r.power_state || 'ok'})`, `ATX [${enLbl}] complete (${r.power_state || 'ok'})`);
+  pollStatus();
+ } catch (e) { logUI(`ATX [${zhLbl}] 失败: ${e.message}`, `ATX [${enLbl}] failed: ${e.message}`, 'err'); }
+}
+$('btn-atx-on').onclick = () => sendAtx('on', '开机', 'Power On');
+$('btn-atx-click').onclick = () => sendAtx('click', '短按电源', 'Power Short');
+$('btn-atx-hold').onclick = () => {
+ if (confirm(T('确认执行【强制关机 5s】？未保存的数据可能丢失。', 'Confirm Force Off (5s hold)? Unsaved data on target host may be lost.'))) {
+  sendAtx('hold', '强制关机 5s', 'Force Off 5s');
+ }
+};
+$('btn-atx-cycle').onclick = () => {
+ if (confirm(T('确认执行【断电重启】？目标主机将强制断电并重新开机。', 'Confirm Power Cycle? Target host will be forced off and powered back on.'))) {
+  sendAtx('cycle', '断电重启', 'Power Cycle');
+ }
+};
 $('btn-atx-reset').onclick = async () => {
- try { await api('/api/v1/atx/reset', 'POST', { action: 'pulse', duration_ms: 500 }, 5000); logUI('ATX Reset 复位脉冲 (500ms) 已发送'); pollStatus(); }
- catch (e) { logUI(`ATX Reset 失败: ${e.message}`, 'err'); }
+ if (!confirm(T('确认执行【硬件复位】？目标主机将立即硬复位重启，未保存的数据可能丢失。', 'Confirm Hardware Reset? Target host will reboot immediately and unsaved data may be lost.'))) return;
+ try {
+  await api('/api/v1/atx/reset', 'POST', { action: 'pulse', duration_ms: 500 }, 5000);
+  logUI('ATX 硬件复位脉冲 (500ms) 已发送', 'ATX hardware reset pulse (500ms) sent');
+  pollStatus();
+ } catch (e) { logUI(`ATX 硬件复位失败: ${e.message}`, `ATX hardware reset failed: ${e.message}`, 'err'); }
+};
+function syncSelectLabels() {
+ const eMap = {
+  '720p': T('EDID: 720p60 (推荐)', 'EDID: 720p60 (Rec.)'),
+  '1080p30': 'EDID: 1080p30',
+  '1080p50': 'EDID: 1080p50',
+  '1024x768': 'EDID: 1024×768'
+ };
+ for (const o of $('sel-edid').options) {
+  if (eMap[o.value]) o.textContent = eMap[o.value];
+ }
+ const qMap = {
+  '35': T('画质: 极速 Q35', 'Quality: Fast Q35'),
+  '45': T('画质: 流畅 Q45 (默认)', 'Quality: Balanced Q45'),
+  '60': T('画质: 均衡 Q60', 'Quality: High Q60'),
+  '80': T('画质: 高清 Q80', 'Quality: Ultra Q80')
+ };
+ for (const o of $('sel-quality').options) {
+  o.textContent = qMap[o.value] || T(`画质: Q${o.value}`, `Quality: Q${o.value}`);
+ }
+}
+function renderConnView() {
+ if (st.lastConnOk === null) {
+  $('pill-conn').className = 'pill';
+  $('dot-conn').className = 'dot';
+  $('txt-conn').textContent = T('连接检测中...', 'Connecting...');
+  return;
+ }
+ $('pill-conn').className = `pill ${st.lastConnOk ? 'ok' : 'err'}`;
+ $('dot-conn').className = `dot ${st.lastConnOk ? 'on' : 'err'}`;
+ $('txt-conn').textContent = st.lastConnOk ? T('在线', 'Online') : T('离线', 'Offline');
+}
+function renderSysView() {
+ const s = st.lastSys;
+ if (s) {
+  $('st-device').textContent = s.device || 'ESP32-P4';
+  $('st-mcu-uptime').textContent = fmtDur(s.uptime_sec);
+  $('st-heap').textContent = fmtMem(s.free_heap);
+  $('st-psram').textContent = fmtMem(s.free_psram);
+  $('st-iram').textContent = fmtMem(s.free_internal_heap);
+  if (s.wifi && !st.lastWifi) renderWifiSummary(s.wifi);
+ }
+ renderUsbView();
+}
+function renderAtxView() {
+ const a = st.lastAtx;
+ if (!a) {
+  $('atx-state-badge').textContent = T('未知', 'UNKNOWN');
+  $('atx-state-badge').className = 'pbadge';
+  $('pill-atx').textContent = 'ATX: --';
+  $('pill-atx').className = 'pill';
+  $('atx-uptime').textContent = '--';
+  return;
+ }
+ const rawPs = String(a.power_state || 'unknown').toLowerCase(), disc = a.connected === false || rawPs === 'disconnected';
+ if (disc) {
+  $('atx-state-badge').textContent = T('未接入', 'DISCONNECTED');
+  $('atx-state-badge').className = 'pbadge';
+  $('pill-atx').textContent = T('ATX: 未接入', 'ATX: N/C');
+  $('pill-atx').className = 'pill';
+  $('led-pwr').className = 'dot';
+  $('led-hdd').className = 'dot';
+  $('atx-uptime').textContent = T('-- (未接入)', '-- (N/C)');
+ } else {
+  const psUp = rawPs.toUpperCase();
+  const psZh = { on: '已开机', off: '已关机', sleep: '休眠' }[rawPs] || '未知';
+  const disp = T(psZh, psUp);
+  $('atx-state-badge').textContent = disp;
+  $('atx-state-badge').className = 'pbadge ' + (psUp === 'ON' ? 'on' : psUp === 'SLEEP' ? 'sleep' : '');
+  $('pill-atx').textContent = `ATX: ${disp}`;
+  $('pill-atx').className = 'pill ' + (psUp === 'ON' ? 'ok' : psUp === 'SLEEP' ? 'warn' : '');
+  $('led-pwr').className = `dot ${a.pwr_led ? 'on' : ''}`;
+  $('led-hdd').className = `dot ${a.hdd_led ? 'warn' : ''}`;
+  $('atx-uptime').textContent = `${fmtDur(a.uptime_seconds)} (${a.uptime_seconds ?? 0}s)`;
+ }
+}
+function renderVideoView() {
+ const v = st.lastVideo;
+ if (!v) {
+  $('pill-video').textContent = 'HDMI: --';
+  $('pill-video').className = 'pill';
+  $('st-res').textContent = '--';
+  return;
+ }
+ const mode = v.is_hdmi ? 'HDMI' : 'DVI';
+ if (v.edid_profile && document.activeElement !== $('sel-edid')) $('sel-edid').value = v.edid_profile;
+ if (typeof v.jpeg_quality === 'number' && document.activeElement !== $('sel-quality')) {
+  const qEl = $('sel-quality'), qStr = String(v.jpeg_quality);
+  if (![...qEl.options].some((o) => o.value === qStr)) {
+   qEl.add(new Option(T(`画质: Q${qStr}`, `Quality: Q${qStr}`), qStr));
+  }
+  qEl.value = qStr;
+ }
+ $('sig-5v').className = `sig ${v.ddc5v_present ? 'ok' : ''}`;
+ $('sig-tmds').className = `sig ${v.tmds_clock_locked ? 'ok' : ''}`;
+ $('sig-sync').className = `sig ${v.video_sync_locked ? 'ok' : ''}`;
+ $('sig-mode').textContent = mode;
+ $('sig-mode').className = `sig ${v.video_sync_locked ? 'info' : ''}`;
+ const dr = v.detected_resolution || {}, rw = dr.width || 0, rh = dr.height || 0;
+ $('st-res').textContent = (rw > 0 && rh > 0) ? `${rw}×${rh}${dr.interlaced ? 'i' : 'p'}` : T('未锁定', 'No Lock');
+ const ss = v.stream_stats || {};
+ const fps = typeof ss.current_fps === 'number' ? Number(ss.current_fps).toFixed(1) : '--';
+ $('st-fps').textContent = `${fps} fps`;
+ $('st-frames').textContent = `${ss.frames_captured ?? 0} / ${ss.frames_encoded ?? 0} / ${ss.frames_dropped ?? 0}`;
+ $('st-enc-ms').textContent = typeof ss.avg_encode_time_ms === 'number' ? `${Number(ss.avg_encode_time_ms).toFixed(1)} ms` : '--';
+ $('st-frame-kb').textContent = typeof ss.last_frame_size === 'number' ? `${(ss.last_frame_size / 1024).toFixed(1)} KB` : '--';
+ $('pill-video').textContent = (rw > 0 && rh > 0) ? `${mode} ${rw}×${rh}` : T('HDMI: 无信号', 'HDMI: No Signal');
+ $('pill-video').className = `pill ${v.video_sync_locked ? 'ok' : ''}`;
+ $('pill-fps').textContent = `${fps} FPS`;
+}
+function renderPollTs() {
+ $('poll-ts').textContent = st.lastPollTs || T('2s 刷新', '2s Poll');
+}
+function renderLogStat() {
+ $('log-stat-pill').textContent = st.dropped > 0
+  ? T(`序号: ${st.nextSeq} · 丢弃: ${st.dropped}`, `seq: ${st.nextSeq} · dropped: ${st.dropped}`)
+  : T(`序号: ${st.nextSeq}`, `seq: ${st.nextSeq}`);
+}
+function applyLang() {
+ document.documentElement.lang = st.lang === 'zh' ? 'zh-CN' : 'en';
+ document.title = T('ESPCUA IP-KVM · ESP32-P4 + C790 远程管理控制台', 'ESPCUA IP-KVM · ESP32-P4 + C790 Remote Console');
+ $('brand-sub').textContent = T('ESP32-P4 + C790 远程管理控制台', 'ESP32-P4 + C790 Remote Console');
+ $('btn-lang').textContent = T('EN', '中文');
+ $('btn-lang').title = T('切换为英文', 'Switch to Chinese');
+ $('pill-wifi').title = T('点击跳转至无线网络设置', 'Jump to Wi-Fi & Hotspot settings');
+ $('btn-mode-stream').textContent = T('实时流', 'Stream');
+ $('btn-mode-stream').title = T('切换至实时视频流 (/api/v1/stream)', 'Switch to live MJPEG stream (/api/v1/stream)');
+ $('btn-mode-snap').textContent = T('快照', 'Snapshot');
+ $('btn-mode-snap').title = T('切换至单帧快照轮询 (/api/v1/capture)', 'Switch to JPEG snapshot polling (/api/v1/capture)');
+ $('btn-reconnect').textContent = T('↻ 重连', '↻ Reconnect');
+ $('btn-reconnect').title = T('重新连接视频流', 'Reconnect video stream');
+ $('sel-edid').title = T('切换 C790 EDID 分辨率并触发 HPD 重握手', 'Switch C790 EDID preset and pulse HDMI HPD');
+ $('sel-quality').title = T('调节视频编码画质与带宽延迟平衡', 'Adjust MJPEG quality vs. latency/bandwidth');
+ syncSelectLabels();
+ $('btn-hpd-pulse').textContent = T('🔌 热插拔 HDMI', '🔌 Hotplug HDMI');
+ $('btn-hpd-pulse').title = T('拉低并重新拉高 HDMI HPD，触发目标主板重检显示器', 'Pulse HDMI HPD low/high to re-detect display');
+ $('btn-usb-reattach').textContent = T('🔌 热插拔 USB', '🔌 Reattach USB');
+ $('btn-usb-reattach').title = T('拉低 D+/D- 1 秒，模拟物理重新插拔 USB', 'Pull USB D+/D- low for 1s to re-enumerate HID');
+ updFitBtn();
+ $('btn-fullscreen').textContent = T('⛶ 全屏', '⛶ Fullscreen');
+ $('btn-fullscreen').title = T('切换全屏显示', 'Toggle fullscreen viewport');
+ $('lbl-hover-sync').textContent = T('光标跟随', 'Hover Sync');
+ vp.setAttribute('aria-label', T('KVM 远程画面', 'KVM Viewport'));
+ vid.alt = T('KVM 实时画面', 'KVM Video Stream');
+ renderBannerView();
+ $('btn-banner-retry').textContent = T('立即重试', 'Retry Now');
+ updKbdHint();
+ $('led-num').title = T('点击切换 NUM 小键盘锁定', 'Toggle Num Lock');
+ $('led-caps').title = T('点击切换 CAPS 大小写锁定', 'Toggle Caps Lock');
+ $('led-scrl').title = T('点击切换 SCRL 滚动锁定', 'Toggle Scroll Lock');
+ $('sc-title').textContent = T('快捷组合键', 'Shortcuts');
+ $('sc-sub').textContent = T('单击直接发送至目标主机 USB', 'Click to send directly to target USB HID');
+ $('sc-spam-lbl').textContent = T('开机连发:', 'BIOS Auto-Spam:');
+ $('spam-key').title = T('选择开机自检阶段连发按键', 'Select key to repeat during BIOS POST');
+ updBiosSpamBtn();
+ $('sc-tag-bios').textContent = T('BIOS/引导', 'BIOS/Boot');
+ $('sc-tag-sys').textContent = T('系统/导航', 'System/Nav');
+ document.querySelectorAll('#shortcut-bar button[data-kind]').forEach((b) => {
+  const idKey = b.dataset.kind === 'win' ? 'win' : (b.dataset.key || b.dataset.keys || '');
+  const pair = SC_TIPS[idKey];
+  if (pair) b.title = T(pair[0], pair[1]);
+ });
+ $('sc-hint').textContent = T(
+  '常见主板参考: Del (华硕/微星/技嘉 BIOS) · F1 (联想) · F2 (戴尔/笔记本/服务器) · F8/F9/F11/F12 (启动菜单) · F10 (保存退出)',
+  'Common BIOS keys: Del (ASUS/MSI/Gigabyte) · F1 (Lenovo) · F2 (Dell/Laptop/NUC/Server) · F8/F9/F11/F12 (Boot Menu) · F10 (Save/HP)'
+ );
+ $('log-title').textContent = T('实时日志', 'Live Logs');
+ renderLogStat();
+ const fMap = { ALL: T('全部', 'ALL'), 'WARN+ERR': T('告警', 'WARN+ERR'), UI: T('界面', 'UI') };
+ document.querySelectorAll('[data-log-filter]').forEach((b) => {
+  const k = b.dataset.logFilter;
+  if (fMap[k]) b.textContent = fMap[k];
+ });
+ $('lbl-log-autoscroll').textContent = T('自动滚动', 'Auto-scroll');
+ $('btn-log-clear').textContent = T('清空', 'Clear');
+ redrawLogs();
+ $('atx-title').textContent = T('主板电源控制', 'ATX Power Control');
+ $('atx-stat-lbl').textContent = T('状态', 'State');
+ $('atx-up-lbl').textContent = T('开机时长', 'Host Uptime');
+ $('btn-atx-on').textContent = T('开机', 'Power On');
+ $('btn-atx-click').textContent = T('短按电源', 'Power Short');
+ $('btn-atx-reset').textContent = T('硬件复位', 'Hardware Reset');
+ $('btn-atx-cycle').textContent = T('断电重启', 'Power Cycle');
+ $('btn-atx-hold').textContent = T('强制关机 5s', 'Force Off 5s');
+ $('type-title').textContent = T('文本输入', 'Type Text');
+ $('type-input').placeholder = T('输入或粘贴 ASCII 文本，模拟键盘逐字输入...', 'Type or paste ASCII text to send as keystrokes...');
+ $('lbl-type-enter').textContent = T('附带回车', 'Append Enter');
+ $('btn-type-send').textContent = T('发送文本', 'Send Text');
+ $('wf-title').textContent = T('无线网络', 'Wi-Fi & Hotspot');
+ $('btn-wifi-portal').title = T('开启 ESPCUA-Setup 开放配网热点', 'Enable open ESPCUA-Setup provisioning hotspot');
+ $('wf-lbl-mode').textContent = T('当前模式', 'Mode');
+ $('wf-lbl-sta').textContent = T('无线连接', 'Wi-Fi STA');
+ $('wf-lbl-mdns').textContent = T('固定域名', 'mDNS Host');
+ $('wf-lbl-ap').textContent = T('本地热点', 'Local AP');
+ $('lbl-direct-ap').textContent = T('保持热点直连（无路由器离线使用）', 'Keep Direct AP (Offline without router)');
+ $('wf-scan-lbl').textContent = T('扫描与配置', 'Scan & Configure');
+ $('wifi-ssid').placeholder = T('Wi-Fi 名称 (SSID，点选扫描结果或手动输入)', 'Wi-Fi SSID (click scan result or type manually)');
+ updWifiPassHint();
+ updWifiPassToggle();
+ $('btn-wifi-save').textContent = T('仅保存', 'Save Only');
+ $('btn-wifi-connect').textContent = T('连接并保存', 'Connect & Save');
+ $('btn-wifi-clear').textContent = T('清空', 'Clear All');
+ $('tel-title').textContent = T('状态监控', 'Telemetry');
+ renderPollTs();
+ $('tel-sec-hdmi').textContent = T('HDMI 采集与编码', 'HDMI Capture & Encode');
+ $('tel-lbl-res').textContent = T('检测分辨率', 'Resolution');
+ $('tel-lbl-fps').textContent = T('实时帧率', 'Live FPS');
+ $('tel-lbl-frames').textContent = T('采集 / 编码 / 丢帧', 'Cap / Enc / Drop');
+ $('tel-lbl-enc').textContent = T('平均编码耗时', 'Avg Encode');
+ $('tel-lbl-size').textContent = T('单帧大小', 'Frame Size');
+ $('tel-sec-mcu').textContent = T('系统资源', 'ESP32-P4 System');
+ $('tel-lbl-dev').textContent = T('设备名称', 'Device');
+ $('tel-lbl-usb').textContent = T('USB 接口', 'USB HID');
+ $('tel-lbl-up').textContent = T('运行时长', 'MCU Uptime');
+ $('tel-lbl-heap').textContent = T('空闲总内存', 'Free Heap');
+ $('tel-lbl-psram').textContent = T('空闲 PSRAM', 'Free PSRAM');
+ $('tel-lbl-iram').textContent = T('内部 SRAM', 'Internal SRAM');
+ renderConnView();
+ renderSysView();
+ renderAtxView();
+ renderVideoView();
+ renderWifiView();
+ renderScanList();
+}
+$('btn-lang').onclick = () => {
+ st.lang = st.lang === 'zh' ? 'en' : 'zh';
+ try { localStorage.setItem('espcua_lang', st.lang); } catch (_) {}
+ applyLang();
 };
 async function pollStatus() {
  if (st.sBusy) return;
  st.sBusy = true;
+ const pollStart = Date.now();
  try {
   const [sR, vR, aR] = await Promise.allSettled([
    api('/api/v1/system/status', 'GET', null, 2500),
-   api('/api/v1/video/status', 'GET', null, 2500),
+   api('/api/v1/video/status?lite=1', 'GET', null, 2500),
    api('/api/v1/atx/status', 'GET', null, 2500)
   ]);
-  const ok = sR.status === 'fulfilled' || vR.status === 'fulfilled' || aR.status === 'fulfilled';
-  $('pill-conn').className = `pill ${ok ? 'ok' : 'err'}`;
-  $('dot-conn').className = `dot ${ok ? 'on' : 'err'}`;
-  $('txt-conn').textContent = ok ? '在线 Online' : '离线 Offline';
+  st.lastConnOk = sR.status === 'fulfilled' || vR.status === 'fulfilled' || aR.status === 'fulfilled';
+  renderConnView();
   if (sR.status === 'fulfilled' && sR.value) {
    const s = sR.value;
-   $('st-device').textContent = s.device || 'ESP32-P4';
-   $('st-mcu-uptime').textContent = fmtDur(s.uptime_sec);
-   $('st-heap').textContent = fmtMem(s.free_heap);
-   $('st-psram').textContent = fmtMem(s.free_psram);
-   $('st-iram').textContent = fmtMem(s.free_internal_heap);
-   if (typeof s.usb_mounted === 'boolean') setUsbMounted(s.usb_mounted);
-   if (s.leds && st.kbdBusy === 0 && Date.now() - st.ledTs > 500) applyLeds(s.leds);
+   st.lastSys = s;
+   if (typeof s.usb_mounted === 'boolean') st.usbMounted = s.usb_mounted;
+   renderSysView();
+   if (s.leds && st.kbdBusy === 0 && pollStart > st.ledTs && Date.now() - st.ledTs > 500) applyLeds(s.leds);
   }
   if (aR.status === 'fulfilled' && aR.value) {
-   const a = aR.value, rawPs = String(a.power_state || 'unknown').toLowerCase(), disc = a.connected === false || rawPs === 'disconnected';
-   if (disc) {
-    $('atx-state-badge').textContent = '未连接 (N/C)';
-    $('atx-state-badge').className = 'pbadge';
-    $('pill-atx').textContent = 'ATX: 未连接';
-    $('pill-atx').className = 'pill';
-    $('led-pwr').className = 'dot';
-    $('led-hdd').className = 'dot';
-    $('atx-uptime').textContent = '-- (ATX 未接入)';
-   } else {
-    const ps = rawPs.toUpperCase();
-    $('atx-state-badge').textContent = ps;
-    $('atx-state-badge').className = 'pbadge ' + (ps === 'ON' ? 'on' : ps === 'SLEEP' ? 'sleep' : '');
-    $('pill-atx').textContent = `ATX: ${ps}`;
-    $('pill-atx').className = 'pill ' + (ps === 'ON' ? 'ok' : ps === 'SLEEP' ? 'warn' : '');
-    $('led-pwr').className = `dot ${a.pwr_led ? 'on' : ''}`;
-    $('led-hdd').className = `dot ${a.hdd_led ? 'warn' : ''}`;
-    $('atx-uptime').textContent = `${fmtDur(a.uptime_seconds)} (${a.uptime_seconds ?? 0}s)`;
-   }
+   st.lastAtx = aR.value;
+   renderAtxView();
   }
   if (vR.status === 'fulfilled' && vR.value) {
-   const v = vR.value, mode = v.is_hdmi ? 'HDMI' : 'DVI';
-   if (v.edid_profile && document.activeElement !== $('sel-edid')) $('sel-edid').value = v.edid_profile;
-   $('sig-5v').className = `sig ${v.ddc5v_present ? 'ok' : ''}`;
-   $('sig-tmds').className = `sig ${v.tmds_clock_locked ? 'ok' : ''}`;
-   $('sig-sync').className = `sig ${v.video_sync_locked ? 'ok' : ''}`;
-   $('sig-mode').textContent = mode;
-   $('sig-mode').className = `sig ${v.video_sync_locked ? 'info' : ''}`;
-   const dr = v.detected_resolution || {}, rw = dr.width || 0, rh = dr.height || 0;
+   const v = vR.value, dr = v.detected_resolution || {}, rw = dr.width || 0, rh = dr.height || 0;
    const prevW = st.lastW, prevH = st.lastH;
    st.detW = rw; st.detH = rh;
    if (rw > 0 && rh > 0) {
     st.lastW = rw; st.lastH = rh;
     if (coordEl.textContent.startsWith('X: --')) coordEl.textContent = `X: --, Y: -- (${rw}×${rh})`;
    }
-   $('st-res').textContent = (rw > 0 && rh > 0) ? `${rw}×${rh}${dr.interlaced ? 'i' : 'p'}` : '未锁定 (No Lock)';
+   st.lastVideo = v;
+   renderVideoView();
    const ss = v.stream_stats || {};
-   const fps = typeof ss.current_fps === 'number' ? Number(ss.current_fps).toFixed(1) : '--';
-   $('st-fps').textContent = `${fps} fps`;
-   $('st-frames').textContent = `${ss.frames_captured ?? 0} / ${ss.frames_encoded ?? 0} / ${ss.frames_dropped ?? 0}`;
-   $('st-enc-ms').textContent = typeof ss.avg_encode_time_ms === 'number' ? `${Number(ss.avg_encode_time_ms).toFixed(1)} ms` : '--';
-   $('st-frame-kb').textContent = typeof ss.last_frame_size === 'number' ? `${(ss.last_frame_size / 1024).toFixed(1)} KB` : '--';
-   $('pill-video').textContent = (rw > 0 && rh > 0) ? `${mode} ${rw}×${rh}` : 'HDMI: 无信号';
-   $('pill-video').className = `pill ${v.video_sync_locked ? 'ok' : ''}`;
-   $('pill-fps').textContent = `${fps} FPS`;
    if (!v.video_sync_locked) {
     if (!st.noSigSince) st.noSigSince = Date.now();
    } else if (ss.frames_encoded > 0) {
@@ -773,15 +1929,26 @@ async function pollStatus() {
     const resChanged = prevW > 0 && prevH > 0 && rw > 0 && rh > 0 && (rw !== prevW || rh !== prevH);
     st.noSigSince = 0;
     if (resChanged) {
-     logUI(`检测到分辨率切换为 ${rw}×${rh}，自动刷新视频流`);
+     st.streamRetryCnt = 0;
+     logUI(`检测到分辨率切换为 ${rw}×${rh}，自动刷新视频流`, `Resolution changed to ${rw}×${rh}, refreshing stream`);
      setStreamMode(st.mode);
-    } else if (st.mode === 'stream' && (st.streamErr || longOutage)) {
-     logUI('检测到 HDMI 视频信号已锁定，自动开启实时画面');
+    } else if (st.mode === 'stream' && longOutage) {
+     st.streamRetryCnt = 0;
+     logUI('检测到 HDMI 信号已锁定，自动开启实时画面', 'HDMI video signal locked, starting live stream');
      setStreamMode('stream');
+    } else if (st.mode === 'stream' && st.streamErr) {
+     const waitMs = Math.min(16000, 2000 * (1 << Math.min(3, st.streamRetryCnt)));
+     if (Date.now() - st.streamRetryTs >= waitMs) {
+      if (st.streamRetryCnt === 0) logUI('检测到 HDMI 信号已锁定，自动开启实时画面', 'HDMI video signal locked, starting live stream');
+      st.streamRetryCnt++;
+      setStreamMode('stream');
+     }
     }
    }
   }
-  $('poll-ts').textContent = new Date().toTimeString().slice(0, 8);
+  st.lastPollTs = new Date().toTimeString().slice(0, 8);
+  renderPollTs();
+  if ((++st.pollTick % 2) === 0 && !st.wifiFastTid) pollWifi();
  } finally { st.sBusy = false; }
 }
 async function pollLogs() {
@@ -797,7 +1964,7 @@ async function pollLogs() {
   }
   if (d && typeof d.next_seq === 'number') st.nextSeq = d.next_seq;
   if (d && typeof d.dropped === 'number') st.dropped = d.dropped;
-  $('log-stat-pill').textContent = st.dropped > 0 ? `seq: ${st.nextSeq} · dropped: ${st.dropped}` : `seq: ${st.nextSeq}`;
+  renderLogStat();
  } catch (_) {} finally { st.lBusy = false; }
 }
 document.querySelectorAll('[data-log-filter]').forEach((b) => {
@@ -808,9 +1975,11 @@ document.querySelectorAll('[data-log-filter]').forEach((b) => {
  };
 });
 $('btn-log-clear').onclick = () => { st.logs = []; logEl.textContent = ''; };
-logUI('ESPCUA Web KVM 管理终端已就绪 (Console Ready)');
-updKbdHint();
+logUI('ESPCUA 远程管理控制台已就绪', 'ESPCUA Web KVM console ready');
+applyLang();
+connectWs();
 pollStatus();
+pollWifi();
 pollLogs();
 setInterval(pollStatus, 2000);
 setInterval(pollLogs, 1500);

@@ -126,7 +126,7 @@ static const uint8_t desc_hid_rel_mouse_report[] = {
     TUD_HID_REPORT_DESC_MOUSE()
 };
 
-// Packed 8-byte absolute mouse HID report payload
+// Packed 7-byte absolute mouse HID report payload
 typedef struct __attribute__((packed)) {
     uint8_t buttons;
     uint16_t x;
@@ -170,18 +170,18 @@ static const char *s_hid_string_descriptor[] = {
 static const uint8_t s_hid_hs_config_descriptor[] = {
     TUD_CONFIG_DESCRIPTOR(1, TOTAL_HID_INSTANCES, 0, TUSB_DESC_TOTAL_LEN,
                           TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 0),
-    TUD_HID_DESCRIPTOR(ITF_NUM_KEYBOARD, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_hid_keyboard_report), 0x81, CFG_TUD_HID_EP_BUFSIZE, 7),
-    TUD_HID_DESCRIPTOR(ITF_NUM_ABS_MOUSE, 5, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_abs_mouse_report), 0x82, CFG_TUD_HID_EP_BUFSIZE, 7),
-    TUD_HID_DESCRIPTOR(ITF_NUM_REL_MOUSE, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_rel_mouse_report), 0x83, CFG_TUD_HID_EP_BUFSIZE, 7),
+    TUD_HID_DESCRIPTOR(ITF_NUM_KEYBOARD, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_hid_keyboard_report), 0x81, CFG_TUD_HID_EP_BUFSIZE, 4),
+    TUD_HID_DESCRIPTOR(ITF_NUM_ABS_MOUSE, 5, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_abs_mouse_report), 0x82, CFG_TUD_HID_EP_BUFSIZE, 4),
+    TUD_HID_DESCRIPTOR(ITF_NUM_REL_MOUSE, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_rel_mouse_report), 0x83, CFG_TUD_HID_EP_BUFSIZE, 4),
 };
 #endif
 
 static const uint8_t s_hid_fs_config_descriptor[] = {
     TUD_CONFIG_DESCRIPTOR(1, TOTAL_HID_INSTANCES, 0, TUSB_DESC_TOTAL_LEN,
                           TUSB_DESC_CONFIG_ATT_SELF_POWERED | TUSB_DESC_CONFIG_ATT_REMOTE_WAKEUP, 0),
-    TUD_HID_DESCRIPTOR(ITF_NUM_KEYBOARD, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_hid_keyboard_report), 0x81, CFG_TUD_HID_EP_BUFSIZE, 8),
-    TUD_HID_DESCRIPTOR(ITF_NUM_ABS_MOUSE, 5, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_abs_mouse_report), 0x82, CFG_TUD_HID_EP_BUFSIZE, 8),
-    TUD_HID_DESCRIPTOR(ITF_NUM_REL_MOUSE, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_rel_mouse_report), 0x83, CFG_TUD_HID_EP_BUFSIZE, 8),
+    TUD_HID_DESCRIPTOR(ITF_NUM_KEYBOARD, 4, HID_ITF_PROTOCOL_KEYBOARD, sizeof(desc_hid_keyboard_report), 0x81, CFG_TUD_HID_EP_BUFSIZE, 1),
+    TUD_HID_DESCRIPTOR(ITF_NUM_ABS_MOUSE, 5, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_abs_mouse_report), 0x82, CFG_TUD_HID_EP_BUFSIZE, 1),
+    TUD_HID_DESCRIPTOR(ITF_NUM_REL_MOUSE, 6, HID_ITF_PROTOCOL_NONE, sizeof(desc_hid_rel_mouse_report), 0x83, CFG_TUD_HID_EP_BUFSIZE, 1),
 };
 
 typedef enum {
@@ -258,6 +258,20 @@ static volatile bool s_sof_recent = false;
 static volatile bool s_hid_driver_alive = false;
 static volatile bool s_probe_in_flight = false;
 static volatile bool s_kbd_any_key_down = false;
+static uint8_t s_abs_btn_held = 0;
+static uint16_t s_last_abs_x = 0;
+static uint16_t s_last_abs_y = 0;
+static uint8_t s_rel_btn_held = 0;
+static volatile bool s_pending_kbd_up = false;
+static volatile bool s_pending_kbd_state = false;
+static uint8_t s_pending_kbd_report[8] = {0};
+static volatile bool s_pending_abs_up = false;
+static volatile bool s_pending_rel_up = false;
+static volatile bool s_overflow_kbd_up = false;
+static volatile bool s_overflow_abs_up = false;
+static volatile uint16_t s_overflow_abs_x = 0;
+static volatile uint16_t s_overflow_abs_y = 0;
+static volatile bool s_overflow_rel_up = false;
 static volatile bool s_host_video_present = false;
 static volatile bool s_ever_saw_host_video = false;
 static volatile int64_t s_mount_ts_us = 0;
@@ -273,8 +287,23 @@ static int s_zombie_reattach_tries = 0;
 static uint16_t s_last_fnsof = 0;
 static uint16_t s_se0_ticks = 0;
 static uint16_t s_no_video_idle_ticks = 0;
-static hid_led_status_t s_led_status = {0};
+static volatile uint8_t s_led_mask = 0;
 static volatile uint32_t s_led_update_seq = 0;
+
+static void usb_clear_input_hold_state(void)
+{
+    s_kbd_any_key_down = false;
+    s_abs_btn_held = 0;
+    s_rel_btn_held = 0;
+    s_pending_kbd_up = false;
+    s_pending_kbd_state = false;
+    memset(s_pending_kbd_report, 0, sizeof(s_pending_kbd_report));
+    s_pending_abs_up = false;
+    s_pending_rel_up = false;
+    s_overflow_kbd_up = false;
+    s_overflow_abs_up = false;
+    s_overflow_rel_up = false;
+}
 
 static void usb_enqueue_log(usb_log_kind_t kind, uint8_t a, uint8_t b, uint32_t u32, const char *tag)
 {
@@ -296,10 +325,7 @@ static void usb_enqueue_log(usb_log_kind_t kind, uint8_t a, uint8_t b, uint32_t 
 
 static void clear_led_status_on_detach(void)
 {
-    if (s_led_status.num_lock || s_led_status.caps_lock || s_led_status.scroll_lock) {
-        s_led_status.num_lock = false;
-        s_led_status.caps_lock = false;
-        s_led_status.scroll_lock = false;
+    if (__atomic_exchange_n(&s_led_mask, 0, __ATOMIC_SEQ_CST) != 0) {
         __atomic_fetch_add(&s_led_update_seq, 1, __ATOMIC_SEQ_CST);
     }
 }
@@ -307,6 +333,7 @@ static void clear_led_status_on_detach(void)
 static void usb_notify_host_unplugged(void)
 {
     s_sof_recent = false;
+    usb_clear_input_hold_state();
     clear_led_status_on_detach();
     if (tud_inited() && (tud_mounted() || tud_connected())) {
         dcd_event_bus_signal(s_usb_rhport, DCD_EVENT_UNPLUGGED, false);
@@ -399,10 +426,12 @@ static void log_usb_hw_state(const char *ctx)
 
 static void usb_request_hard_reattach(void)
 {
-    if (s_reattaching || !s_hid_queue) {
+    if (!s_hid_queue) {
         return;
     }
-    s_reattaching = true;
+    if (__atomic_exchange_n(&s_reattaching, true, __ATOMIC_SEQ_CST)) {
+        return;
+    }
     s_hid_driver_alive = false;
     s_probe_in_flight = false;
     s_kbd_busy_since_us = 0;
@@ -633,7 +662,7 @@ static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
         s_mount_desc_reqs = s_hid_desc_reqs;
         s_kbd_report_ok = 0;
         s_probe_in_flight = false;
-        s_kbd_any_key_down = false;
+        usb_clear_input_hold_state();
         s_kbd_busy_since_us = 0;
         s_hid_driver_alive = true;
         s_last_fnsof = (uint16_t)((USB_DWC_HS.dsts_reg.val >> 8) & 0x3FFFU);
@@ -645,7 +674,7 @@ static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
         s_unarmed_susp_ticks = 0;
         s_hid_driver_alive = false;
         s_probe_in_flight = false;
-        s_kbd_any_key_down = false;
+        usb_clear_input_hold_state();
         s_kbd_busy_since_us = 0;
         clear_led_status_on_detach();
         usb_enqueue_log(USB_LOG_DETACHED, 0, 0, 0, NULL);
@@ -696,11 +725,7 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
         return 0;
     }
     if (report_type == HID_REPORT_TYPE_OUTPUT && instance == ITF_NUM_KEYBOARD) {
-        uint8_t leds = 0;
-        if (s_led_status.num_lock) leds |= 0x01;
-        if (s_led_status.caps_lock) leds |= 0x02;
-        if (s_led_status.scroll_lock) leds |= 0x04;
-        buffer[0] = leds;
+        buffer[0] = __atomic_load_n(&s_led_mask, __ATOMIC_SEQ_CST);
         usb_mark_kbd_driver_alive();
         return 1;
     }
@@ -731,17 +756,9 @@ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_
     (void)report_type;
     if (instance == ITF_NUM_KEYBOARD && bufsize > 0) {
         usb_mark_kbd_driver_alive();
-        uint8_t leds = buffer[0];
-        bool num = (leds & 0x01) != 0;
-        bool caps = (leds & 0x02) != 0;
-        bool scrl = (leds & 0x04) != 0;
-        bool changed = (num != s_led_status.num_lock) ||
-                       (caps != s_led_status.caps_lock) ||
-                       (scrl != s_led_status.scroll_lock);
-        s_led_status.num_lock = num;
-        s_led_status.caps_lock = caps;
-        s_led_status.scroll_lock = scrl;
-        if (changed) {
+        uint8_t leds = buffer[0] & 0x07U;
+        uint8_t prev = __atomic_exchange_n(&s_led_mask, leds, __ATOMIC_SEQ_CST);
+        if (prev != leds) {
             __atomic_fetch_add(&s_led_update_seq, 1, __ATOMIC_SEQ_CST);
             usb_enqueue_log(USB_LOG_LEDS, leds, 0, 0, NULL);
         }
@@ -834,7 +851,7 @@ static void perform_hard_reattach(void)
     s_reattaching = true;
     s_hid_driver_alive = false;
     s_probe_in_flight = false;
-    s_kbd_any_key_down = false;
+    usb_clear_input_hold_state();
     s_kbd_busy_since_us = 0;
     s_sof_recent = false;
     s_remote_wakeup_en = false;
@@ -957,6 +974,134 @@ static void handle_deferred_log_event(const hid_event_t *event)
     }
 }
 
+static bool kbd_report_has_any_down(uint8_t modifiers, const uint8_t keycodes[6])
+{
+    if (modifiers != 0) {
+        return true;
+    }
+    if (keycodes) {
+        for (int i = 0; i < 6; i++) {
+            if (keycodes[i] != 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void hid_latch_unsent_release(const hid_event_t *event)
+{
+    if (!event || !tud_mounted() || s_reattaching) {
+        return;
+    }
+    if (event->type == HID_CMD_KEYBOARD_REPORT) {
+        if (!kbd_report_has_any_down(event->kbd.modifiers, event->kbd.keycodes)) {
+            s_pending_kbd_up = true;
+            s_pending_kbd_state = false;
+        } else if (s_kbd_any_key_down) {
+            s_pending_kbd_report[0] = event->kbd.modifiers;
+            s_pending_kbd_report[1] = 0;
+            memcpy(&s_pending_kbd_report[2], event->kbd.keycodes, 6);
+            s_pending_kbd_state = true;
+        }
+    } else if (event->type == HID_CMD_MOUSE_ABS) {
+        s_last_abs_x = event->mouse_abs.x;
+        s_last_abs_y = event->mouse_abs.y;
+        if (event->mouse_abs.buttons == 0 && s_abs_btn_held != 0) {
+            s_pending_abs_up = true;
+        }
+    } else if (event->type == HID_CMD_MOUSE_REL) {
+        if (event->mouse_rel.buttons == 0 && s_rel_btn_held != 0) {
+            s_pending_rel_up = true;
+        }
+    }
+}
+
+static void hid_try_flush_pending_releases(void)
+{
+    if (s_hid_queue && uxQueueMessagesWaiting(s_hid_queue) == 0) {
+        if (s_overflow_kbd_up) {
+            s_overflow_kbd_up = false;
+            s_pending_kbd_up = true;
+            s_pending_kbd_state = false;
+        }
+        if (s_overflow_abs_up) {
+            s_overflow_abs_up = false;
+            s_last_abs_x = s_overflow_abs_x;
+            s_last_abs_y = s_overflow_abs_y;
+            if (s_abs_btn_held != 0) {
+                s_pending_abs_up = true;
+            }
+        }
+        if (s_overflow_rel_up) {
+            s_overflow_rel_up = false;
+            if (s_rel_btn_held != 0) {
+                s_pending_rel_up = true;
+            }
+        }
+    }
+
+    if (!(s_pending_kbd_up || s_pending_kbd_state || s_pending_abs_up || s_pending_rel_up)) {
+        return;
+    }
+
+    if (!tud_mounted() || s_reattaching) {
+        usb_clear_input_hold_state();
+        return;
+    }
+
+    if (!usb_hid_is_mounted()) {
+        return;
+    }
+
+    if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+        if (tud_suspended() && tud_remote_wakeup()) {
+            for (int w = 0; w < 8 && (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0); w++) {
+                vTaskDelay(pdMS_TO_TICKS(5));
+            }
+        }
+        if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+            return;
+        }
+    }
+
+    if (s_pending_kbd_up && tud_hid_n_ready(ITF_NUM_KEYBOARD)) {
+        uint8_t zero_kbd[8] = {0};
+        if (tud_hid_n_report(ITF_NUM_KEYBOARD, 0, zero_kbd, sizeof(zero_kbd))) {
+            s_kbd_any_key_down = false;
+            s_pending_kbd_up = false;
+            s_pending_kbd_state = false;
+        }
+    } else if (s_pending_kbd_state && tud_hid_n_ready(ITF_NUM_KEYBOARD)) {
+        if (tud_hid_n_report(ITF_NUM_KEYBOARD, 0, s_pending_kbd_report, sizeof(s_pending_kbd_report))) {
+            s_kbd_any_key_down = kbd_report_has_any_down(s_pending_kbd_report[0], &s_pending_kbd_report[2]);
+            s_pending_kbd_state = false;
+        }
+    }
+
+    if (s_pending_abs_up && tud_hid_n_ready(ITF_NUM_ABS_MOUSE)) {
+        espcua_abs_mouse_report_t rep = {
+            .buttons = 0,
+            .x = s_last_abs_x,
+            .y = s_last_abs_y,
+            .wheel = 0,
+            .pan = 0,
+        };
+        if (tud_hid_n_report(ITF_NUM_ABS_MOUSE, 0, &rep, sizeof(rep))) {
+            s_abs_btn_held = 0;
+            s_pending_abs_up = false;
+        }
+    }
+
+    if (s_pending_rel_up && tud_hid_n_ready(ITF_NUM_REL_MOUSE)) {
+        int8_t rep[5] = {0, 0, 0, 0, 0};
+        if (tud_hid_n_report(ITF_NUM_REL_MOUSE, 0, rep, sizeof(rep))) {
+            s_rel_btn_held = 0;
+            s_pending_rel_up = false;
+        }
+    }
+}
+
 static void hid_worker_task(void *pvParameters)
 {
     ESP_LOGI(TAG, "USB HID event processor task started on core %d", xPortGetCoreID());
@@ -967,7 +1112,14 @@ static void hid_worker_task(void *pvParameters)
             perform_hard_reattach();
             continue;
         }
-        if (xQueueReceive(s_hid_queue, &event, portMAX_DELAY) == pdTRUE) {
+
+        hid_try_flush_pending_releases();
+        bool has_pending_release = s_pending_kbd_up || s_pending_kbd_state ||
+                                   s_pending_abs_up || s_pending_rel_up ||
+                                   s_overflow_kbd_up || s_overflow_abs_up || s_overflow_rel_up;
+        TickType_t rx_wait = has_pending_release ? pdMS_TO_TICKS(10) : portMAX_DELAY;
+
+        if (xQueueReceive(s_hid_queue, &event, rx_wait) == pdTRUE) {
             if (event.type == HID_CMD_HARD_REATTACH || s_hard_reattach_pending) {
                 perform_hard_reattach();
                 continue;
@@ -980,6 +1132,7 @@ static void hid_worker_task(void *pvParameters)
                 if (tud_mounted() && !s_reattaching && !tud_suspended() &&
                     !(USB_DWC_HS.dsts_reg.val & 0x1U) &&
                     s_kbd_report_ok == 0 && !s_kbd_any_key_down &&
+                    !s_pending_kbd_up && !s_pending_kbd_state &&
                     tud_hid_n_ready(ITF_NUM_KEYBOARD)) {
                     uint8_t zero_rep[8] = {0};
                     s_probe_in_flight = true;
@@ -990,6 +1143,7 @@ static void hid_worker_task(void *pvParameters)
                 continue;
             }
             if (!usb_hid_is_mounted()) {
+                hid_latch_unsent_release(&event);
                 if (!s_reattaching && !(tud_mounted() && tud_suspended() && s_remote_wakeup_en)) {
                     int64_t now_us = esp_timer_get_time();
                     if ((now_us - s_last_input_reattach_us) >= 8000000LL) {
@@ -1008,6 +1162,7 @@ static void hid_worker_task(void *pvParameters)
                 }
             }
             if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+                hid_latch_unsent_release(&event);
                 int64_t now_us = esp_timer_get_time();
                 if ((now_us - s_last_input_reattach_us) >= 5000000LL) {
                     s_last_input_reattach_us = now_us;
@@ -1016,15 +1171,35 @@ static void hid_worker_task(void *pvParameters)
                 continue;
             }
 
-            uint8_t target_itf = ITF_NUM_KEYBOARD;
-            if (event.type == HID_CMD_MOUSE_ABS) {
-                target_itf = ITF_NUM_ABS_MOUSE;
-            } else if (event.type == HID_CMD_MOUSE_REL) {
-                target_itf = ITF_NUM_REL_MOUSE;
+            if (event.type == HID_CMD_MOUSE_ABS && event.mouse_abs.wheel == 0 && event.mouse_abs.pan == 0) {
+                hid_event_t next_ev;
+                while (xQueuePeek(s_hid_queue, &next_ev, 0) == pdTRUE &&
+                       next_ev.type == HID_CMD_MOUSE_ABS &&
+                       next_ev.mouse_abs.buttons == event.mouse_abs.buttons &&
+                       next_ev.mouse_abs.wheel == 0 &&
+                       next_ev.mouse_abs.pan == 0) {
+                    (void)xQueueReceive(s_hid_queue, &event, 0);
+                }
             }
 
-            // Wait until TinyUSB device stack is ready (short wait for mouse so BIOS/GRUB never stalls)
-            int max_wait = (target_itf == ITF_NUM_KEYBOARD) ? 30 : 5;
+            uint8_t target_itf = ITF_NUM_KEYBOARD;
+            bool is_release_report = false;
+            bool kbd_any_down = false;
+            if (event.type == HID_CMD_KEYBOARD_REPORT) {
+                kbd_any_down = kbd_report_has_any_down(event.kbd.modifiers, event.kbd.keycodes);
+                is_release_report = !kbd_any_down || s_kbd_any_key_down;
+            } else if (event.type == HID_CMD_MOUSE_ABS) {
+                target_itf = ITF_NUM_ABS_MOUSE;
+                s_last_abs_x = event.mouse_abs.x;
+                s_last_abs_y = event.mouse_abs.y;
+                is_release_report = (event.mouse_abs.buttons == 0) && (s_abs_btn_held != 0 || s_pending_abs_up);
+            } else if (event.type == HID_CMD_MOUSE_REL) {
+                target_itf = ITF_NUM_REL_MOUSE;
+                is_release_report = (event.mouse_rel.buttons == 0) && (s_rel_btn_held != 0 || s_pending_rel_up);
+            }
+
+            // Give key/button release reports 200ms (100 * 2ms); keep unheld mouse moves short (10ms) for BIOS/GRUB
+            int max_wait = is_release_report ? 100 : ((target_itf == ITF_NUM_KEYBOARD) ? 30 : 5);
             int timeout_counter = 0;
             while (!tud_hid_n_ready(target_itf) && timeout_counter < max_wait) {
                 vTaskDelay(pdMS_TO_TICKS(2));
@@ -1032,22 +1207,65 @@ static void hid_worker_task(void *pvParameters)
             }
 
             if (!tud_hid_n_ready(target_itf)) {
+                hid_latch_unsent_release(&event);
                 continue;
             }
 
             if (event.type == HID_CMD_KEYBOARD_REPORT) {
+                if (kbd_any_down && s_pending_kbd_up) {
+                    uint8_t zero_kbd[8] = {0};
+                    if (tud_hid_n_report(ITF_NUM_KEYBOARD, 0, zero_kbd, sizeof(zero_kbd))) {
+                        s_kbd_any_key_down = false;
+                        s_pending_kbd_up = false;
+                        s_pending_kbd_state = false;
+                    }
+                    int w = 0;
+                    while (!tud_hid_n_ready(ITF_NUM_KEYBOARD) && w < 30) {
+                        vTaskDelay(pdMS_TO_TICKS(2));
+                        w++;
+                    }
+                    if (!tud_hid_n_ready(ITF_NUM_KEYBOARD)) {
+                        s_pending_kbd_report[0] = event.kbd.modifiers;
+                        s_pending_kbd_report[1] = 0;
+                        memcpy(&s_pending_kbd_report[2], event.kbd.keycodes, 6);
+                        s_pending_kbd_state = true;
+                        continue;
+                    }
+                }
                 // Fixed 8-byte boot keyboard report
                 uint8_t report[8];
                 report[0] = event.kbd.modifiers;
                 report[1] = 0; // Reserved
                 memcpy(&report[2], event.kbd.keycodes, 6);
-                bool any_down = (event.kbd.modifiers != 0);
-                for (int i = 0; i < 6 && !any_down; i++) {
-                    if (event.kbd.keycodes[i] != 0) any_down = true;
+                if (tud_hid_n_report(ITF_NUM_KEYBOARD, 0, report, sizeof(report))) {
+                    s_kbd_any_key_down = kbd_any_down;
+                    s_pending_kbd_up = false;
+                    s_pending_kbd_state = false;
+                } else {
+                    hid_latch_unsent_release(&event);
                 }
-                s_kbd_any_key_down = any_down;
-                tud_hid_n_report(ITF_NUM_KEYBOARD, 0, report, sizeof(report));
             } else if (event.type == HID_CMD_MOUSE_ABS) {
+                if (event.mouse_abs.buttons != 0 && s_pending_abs_up) {
+                    espcua_abs_mouse_report_t up_rep = {
+                        .buttons = 0,
+                        .x = s_last_abs_x,
+                        .y = s_last_abs_y,
+                        .wheel = 0,
+                        .pan = 0,
+                    };
+                    if (tud_hid_n_report(ITF_NUM_ABS_MOUSE, 0, &up_rep, sizeof(up_rep))) {
+                        s_abs_btn_held = 0;
+                        s_pending_abs_up = false;
+                    }
+                    int w = 0;
+                    while (!tud_hid_n_ready(ITF_NUM_ABS_MOUSE) && w < 10) {
+                        vTaskDelay(pdMS_TO_TICKS(2));
+                        w++;
+                    }
+                    if (!tud_hid_n_ready(ITF_NUM_ABS_MOUSE)) {
+                        continue;
+                    }
+                }
                 espcua_abs_mouse_report_t rep = {
                     .buttons = event.mouse_abs.buttons,
                     .x = event.mouse_abs.x,
@@ -1055,8 +1273,28 @@ static void hid_worker_task(void *pvParameters)
                     .wheel = event.mouse_abs.wheel,
                     .pan = event.mouse_abs.pan,
                 };
-                tud_hid_n_report(ITF_NUM_ABS_MOUSE, 0, &rep, sizeof(rep));
+                if (tud_hid_n_report(ITF_NUM_ABS_MOUSE, 0, &rep, sizeof(rep))) {
+                    s_abs_btn_held = event.mouse_abs.buttons;
+                    s_pending_abs_up = false;
+                } else {
+                    hid_latch_unsent_release(&event);
+                }
             } else if (event.type == HID_CMD_MOUSE_REL) {
+                if (event.mouse_rel.buttons != 0 && s_pending_rel_up) {
+                    int8_t up_rep[5] = {0, 0, 0, 0, 0};
+                    if (tud_hid_n_report(ITF_NUM_REL_MOUSE, 0, up_rep, sizeof(up_rep))) {
+                        s_rel_btn_held = 0;
+                        s_pending_rel_up = false;
+                    }
+                    int w = 0;
+                    while (!tud_hid_n_ready(ITF_NUM_REL_MOUSE) && w < 10) {
+                        vTaskDelay(pdMS_TO_TICKS(2));
+                        w++;
+                    }
+                    if (!tud_hid_n_ready(ITF_NUM_REL_MOUSE)) {
+                        continue;
+                    }
+                }
                 int8_t rep[5] = {
                     (int8_t)event.mouse_rel.buttons,
                     event.mouse_rel.dx,
@@ -1064,7 +1302,12 @@ static void hid_worker_task(void *pvParameters)
                     event.mouse_rel.wheel,
                     event.mouse_rel.pan
                 };
-                tud_hid_n_report(ITF_NUM_REL_MOUSE, 0, rep, sizeof(rep));
+                if (tud_hid_n_report(ITF_NUM_REL_MOUSE, 0, rep, sizeof(rep))) {
+                    s_rel_btn_held = event.mouse_rel.buttons;
+                    s_pending_rel_up = false;
+                } else {
+                    hid_latch_unsent_release(&event);
+                }
             }
         }
     }
@@ -1190,6 +1433,9 @@ esp_err_t usb_hid_init(void)
 
 esp_err_t usb_hid_keyboard_raw(uint8_t modifiers, const uint8_t keycodes[6])
 {
+    if (!s_hid_queue) {
+        return ESP_ERR_INVALID_STATE;
+    }
     hid_event_t ev = {
         .type = HID_CMD_KEYBOARD_REPORT,
         .kbd.modifiers = modifiers,
@@ -1199,7 +1445,17 @@ esp_err_t usb_hid_keyboard_raw(uint8_t modifiers, const uint8_t keycodes[6])
     } else {
         memset(ev.kbd.keycodes, 0, 6);
     }
-    return xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+    bool any_down = kbd_report_has_any_down(ev.kbd.modifiers, ev.kbd.keycodes);
+    if (xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE) {
+        if (any_down) {
+            s_overflow_kbd_up = false;
+        }
+        return ESP_OK;
+    }
+    if (!any_down) {
+        s_overflow_kbd_up = true;
+    }
+    return ESP_ERR_TIMEOUT;
 }
 
 esp_err_t usb_hid_keyboard_down(uint8_t keycode, uint8_t modifiers)
@@ -1216,10 +1472,13 @@ esp_err_t usb_hid_keyboard_up(void)
 
 static esp_err_t keyboard_press_unlocked(uint8_t keycode, uint8_t modifiers, uint32_t hold_ms)
 {
+    if (hold_ms == 0) hold_ms = 30;
+    else if (hold_ms > 5000) hold_ms = 5000;
+
     esp_err_t ret = usb_hid_keyboard_down(keycode, modifiers);
     if (ret != ESP_OK) return ret;
     if (usb_hid_is_mounted()) {
-        vTaskDelay(pdMS_TO_TICKS(hold_ms > 0 ? hold_ms : 30));
+        vTaskDelay(pdMS_TO_TICKS(hold_ms));
     }
     esp_err_t up_ret = usb_hid_keyboard_up();
     if (up_ret == ESP_OK && usb_hid_is_mounted()) {
@@ -1244,6 +1503,7 @@ esp_err_t usb_hid_keyboard_type(const char *text, uint32_t delay_ms)
 {
     if (!text) return ESP_ERR_INVALID_ARG;
     if (delay_ms == 0) delay_ms = 10;
+    else if (delay_ms > 2000) delay_ms = 2000;
     if (!s_hid_mutex) return ESP_ERR_INVALID_STATE;
 
     if (xSemaphoreTake(s_hid_mutex, pdMS_TO_TICKS(5000)) != pdTRUE) {
@@ -1251,25 +1511,34 @@ esp_err_t usb_hid_keyboard_type(const char *text, uint32_t delay_ms)
         return ESP_ERR_TIMEOUT;
     }
 
+    esp_err_t last_err = ESP_OK;
     size_t len = strlen(text);
     for (size_t i = 0; i < len; i++) {
         uint8_t c = (uint8_t)text[i];
         if (c < 128 && ascii_map[c].keycode != 0) {
             uint8_t keycode = ascii_map[c].keycode;
             uint8_t mod = ascii_map[c].shift ? KEYBOARD_MOD_LSHIFT : 0;
-            keyboard_press_unlocked(keycode, mod, 15);
+            esp_err_t err = keyboard_press_unlocked(keycode, mod, 15);
+            if (err != ESP_OK) {
+                last_err = err;
+                (void)usb_hid_keyboard_up();
+                break;
+            }
             if (usb_hid_is_mounted()) {
                 vTaskDelay(pdMS_TO_TICKS(delay_ms));
             }
         }
     }
     xSemaphoreGive(s_hid_mutex);
-    return ESP_OK;
+    return last_err;
 }
 
 esp_err_t usb_hid_keyboard_hotkey(const uint8_t *keycodes, size_t count, uint8_t modifiers, uint32_t hold_ms)
 {
     if (!s_hid_mutex) return ESP_ERR_INVALID_STATE;
+    if (hold_ms == 0) hold_ms = 100;
+    else if (hold_ms > 5000) hold_ms = 5000;
+
     if (xSemaphoreTake(s_hid_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
         ESP_LOGE(TAG, "usb_hid_keyboard_hotkey: mutex acquisition timeout");
         return ESP_ERR_TIMEOUT;
@@ -1283,7 +1552,7 @@ esp_err_t usb_hid_keyboard_hotkey(const uint8_t *keycodes, size_t count, uint8_t
     esp_err_t ret = usb_hid_keyboard_raw(modifiers, keys);
     if (ret == ESP_OK) {
         if (usb_hid_is_mounted()) {
-            vTaskDelay(pdMS_TO_TICKS(hold_ms > 0 ? hold_ms : 100));
+            vTaskDelay(pdMS_TO_TICKS(hold_ms));
         }
         ret = usb_hid_keyboard_up();
     }
@@ -1293,6 +1562,9 @@ esp_err_t usb_hid_keyboard_hotkey(const uint8_t *keycodes, size_t count, uint8_t
 
 esp_err_t usb_hid_mouse_absolute(uint16_t x, uint16_t y, uint8_t buttons, int8_t wheel, int8_t pan)
 {
+    if (!s_hid_queue) {
+        return ESP_ERR_INVALID_STATE;
+    }
     if (x > HID_ABS_MAX_COORD) x = HID_ABS_MAX_COORD;
     if (y > HID_ABS_MAX_COORD) y = HID_ABS_MAX_COORD;
 
@@ -1306,11 +1578,25 @@ esp_err_t usb_hid_mouse_absolute(uint16_t x, uint16_t y, uint8_t buttons, int8_t
             .pan = pan
         }
     };
-    return xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+    if (xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE) {
+        if (buttons != 0) {
+            s_overflow_abs_up = false;
+        }
+        return ESP_OK;
+    }
+    if (buttons == 0 && wheel == 0 && pan == 0) {
+        s_overflow_abs_x = x;
+        s_overflow_abs_y = y;
+        s_overflow_abs_up = true;
+    }
+    return ESP_ERR_TIMEOUT;
 }
 
 esp_err_t usb_hid_mouse_relative(int8_t dx, int8_t dy, uint8_t buttons, int8_t wheel, int8_t pan)
 {
+    if (!s_hid_queue) {
+        return ESP_ERR_INVALID_STATE;
+    }
     hid_event_t ev = {
         .type = HID_CMD_MOUSE_REL,
         .mouse_rel = {
@@ -1321,7 +1607,16 @@ esp_err_t usb_hid_mouse_relative(int8_t dx, int8_t dy, uint8_t buttons, int8_t w
             .pan = pan
         }
     };
-    return xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+    if (xQueueSend(s_hid_queue, &ev, pdMS_TO_TICKS(100)) == pdTRUE) {
+        if (buttons != 0) {
+            s_overflow_rel_up = false;
+        }
+        return ESP_OK;
+    }
+    if (buttons == 0 && wheel == 0 && pan == 0) {
+        s_overflow_rel_up = true;
+    }
+    return ESP_ERR_TIMEOUT;
 }
 
 esp_err_t usb_hid_mouse_click(uint16_t x, uint16_t y, uint8_t button, uint8_t count)
@@ -1338,6 +1633,7 @@ esp_err_t usb_hid_mouse_click(uint16_t x, uint16_t y, uint8_t button, uint8_t co
     if (usb_hid_is_mounted()) {
         vTaskDelay(pdMS_TO_TICKS(15));
     }
+    esp_err_t up_ret = ESP_OK;
     for (uint8_t i = 0; i < count; i++) {
         // Button down
         usb_hid_mouse_absolute(x, y, button, 0, 0);
@@ -1345,7 +1641,7 @@ esp_err_t usb_hid_mouse_click(uint16_t x, uint16_t y, uint8_t button, uint8_t co
             vTaskDelay(pdMS_TO_TICKS(35));
         }
         // Button up
-        usb_hid_mouse_absolute(x, y, 0, 0, 0);
+        up_ret = usb_hid_mouse_absolute(x, y, 0, 0, 0);
         if (i + 1 < count && usb_hid_is_mounted()) {
             vTaskDelay(pdMS_TO_TICKS(55));
         }
@@ -1354,7 +1650,7 @@ esp_err_t usb_hid_mouse_click(uint16_t x, uint16_t y, uint8_t button, uint8_t co
         vTaskDelay(pdMS_TO_TICKS(20));
     }
     xSemaphoreGive(s_hid_mutex);
-    return ESP_OK;
+    return up_ret;
 }
 
 esp_err_t usb_hid_mouse_drag(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, uint8_t button, uint8_t steps, uint32_t delay_ms)
@@ -1366,6 +1662,7 @@ esp_err_t usb_hid_mouse_drag(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2,
     if (y2 > HID_ABS_MAX_COORD) y2 = HID_ABS_MAX_COORD;
     if (steps < 2) steps = 2;
     if (delay_ms == 0) delay_ms = 15;
+    else if (delay_ms > 2000) delay_ms = 2000;
 
     if (xSemaphoreTake(s_hid_mutex, pdMS_TO_TICKS(3000)) != pdTRUE) {
         ESP_LOGE(TAG, "usb_hid_mouse_drag: mutex acquisition timeout");
@@ -1399,16 +1696,19 @@ esp_err_t usb_hid_mouse_drag(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2,
     if (usb_hid_is_mounted()) {
         vTaskDelay(pdMS_TO_TICKS(delay_ms));
     }
-    usb_hid_mouse_absolute(x2, y2, 0, 0, 0);
+    esp_err_t up_ret = usb_hid_mouse_absolute(x2, y2, 0, 0, 0);
 
     xSemaphoreGive(s_hid_mutex);
-    return ESP_OK;
+    return up_ret;
 }
 
 esp_err_t usb_hid_get_led_status(hid_led_status_t *status)
 {
     if (!status) return ESP_ERR_INVALID_ARG;
-    *status = s_led_status;
+    uint8_t leds = __atomic_load_n(&s_led_mask, __ATOMIC_SEQ_CST);
+    status->num_lock = (leds & 0x01U) != 0;
+    status->caps_lock = (leds & 0x02U) != 0;
+    status->scroll_lock = (leds & 0x04U) != 0;
     return ESP_OK;
 }
 
