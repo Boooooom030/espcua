@@ -16,9 +16,21 @@
 #include "class/hid/hid_device.h"
 #include "device/dcd.h"
 #include "soc/usb_dwc_struct.h"
+#ifndef CONFIG_KVM_USB_HID_SIDE_HEADER
 #include "esp_private/usb_phy.h"
 #if CONFIG_IDF_TARGET_ESP32P4 && !CONFIG_ESP32P4_SELECTS_REV_LESS_V3
 #include "soc/lp_system_struct.h"
+#endif
+#endif
+
+#ifdef CONFIG_KVM_USB_HID_SIDE_HEADER
+#define USB_HID_PORT TINYUSB_PORT_FULL_SPEED_0
+#define USB_HID_DWC USB_DWC_FS
+#define USB_HID_FULL_SPEED_DEVSPD 3U // Native full-speed PHY
+#else
+#define USB_HID_PORT TINYUSB_PORT_HIGH_SPEED_0
+#define USB_HID_DWC USB_DWC_HS
+#define USB_HID_FULL_SPEED_DEVSPD 1U // UTMI PHY operating at full speed
 #endif
 
 static const char *TAG = "USB_HID";
@@ -246,7 +258,6 @@ static volatile uint32_t s_hid_desc_reqs = 0;
 static uint32_t s_last_desc_reqs = 0;
 static volatile uint32_t s_mount_desc_reqs = 0;
 static volatile uint32_t s_kbd_report_ok = 0;
-static uint8_t s_usb_rhport = TINYUSB_PORT_HIGH_SPEED_0;
 static esp_timer_handle_t s_watchdog_timer = NULL;
 static esp_timer_handle_t s_bus_mon_timer = NULL;
 static int s_watchdog_try = 0;
@@ -336,7 +347,7 @@ static void usb_notify_host_unplugged(void)
     usb_clear_input_hold_state();
     clear_led_status_on_detach();
     if (tud_inited() && (tud_mounted() || tud_connected())) {
-        dcd_event_bus_signal(s_usb_rhport, DCD_EVENT_UNPLUGGED, false);
+        dcd_event_bus_signal(USB_HID_PORT, DCD_EVENT_UNPLUGGED, false);
     }
 }
 
@@ -351,12 +362,13 @@ static void usb_mark_kbd_driver_alive(void)
     s_watchdog_defer_count = 0;
 }
 
-static void usb_reset_utmi_se0_state(void)
+static void usb_prepare_detached_phy(void)
 {
+#ifndef CONFIG_KVM_USB_HID_SIDE_HEADER
     usb_phy_set_otg_suspend_state(false);
 #if (TUD_OPT_HIGH_SPEED)
     // Keep TinyUSB default GUSBCFG.usbtrdtim=5 for 16-bit 30MHz UTMI+ PHY
-    USB_DWC_HS.dcfg_reg.devspd = 1U;
+    USB_HID_DWC.dcfg_reg.devspd = USB_HID_FULL_SPEED_DEVSPD;
 #endif
 #if CONFIG_IDF_TARGET_ESP32P4 && !CONFIG_ESP32P4_SELECTS_REV_LESS_V3
     // Briefly pulse UTMI 15k pulldowns while SDIS=1 to bleed residual pad charge on floating lines
@@ -366,6 +378,7 @@ static void usb_reset_utmi_se0_state(void)
     LP_SYS.hp_usb_otghs_phy_ctrl.hp_utmiotg_dppulldown = 0;
     LP_SYS.hp_usb_otghs_phy_ctrl.hp_utmiotg_dmpulldown = 0;
 #endif
+#endif
 }
 
 static void log_usb_hw_state_raw(const char *ctx)
@@ -373,16 +386,16 @@ static void log_usb_hw_state_raw(const char *ctx)
     if (!tud_inited()) {
         return;
     }
-    uint32_t gotgctl = USB_DWC_HS.gotgctl_reg.val;
-    uint32_t gusbcfg = USB_DWC_HS.gusbcfg_reg.val;
-    uint32_t dcfg = USB_DWC_HS.dcfg_reg.val;
-    uint32_t dctl = USB_DWC_HS.dctl_reg.val;
-    uint32_t dsts = USB_DWC_HS.dsts_reg.val;
-    uint32_t gintsts = USB_DWC_HS.gintsts_reg.val;
-    uint32_t doepctl0 = USB_DWC_HS.doepctl0_reg.val;
-    uint32_t doeptsiz0 = USB_DWC_HS.doeptsiz0_reg.val;
-    uint32_t doepdma0 = USB_DWC_HS.doepdma0_reg.val;
-    uint32_t diepctl0 = USB_DWC_HS.diepctl0_reg.val;
+    uint32_t gotgctl = USB_HID_DWC.gotgctl_reg.val;
+    uint32_t gusbcfg = USB_HID_DWC.gusbcfg_reg.val;
+    uint32_t dcfg = USB_HID_DWC.dcfg_reg.val;
+    uint32_t dctl = USB_HID_DWC.dctl_reg.val;
+    uint32_t dsts = USB_HID_DWC.dsts_reg.val;
+    uint32_t gintsts = USB_HID_DWC.gintsts_reg.val;
+    uint32_t doepctl0 = USB_HID_DWC.doepctl0_reg.val;
+    uint32_t doeptsiz0 = USB_HID_DWC.doeptsiz0_reg.val;
+    uint32_t doepdma0 = USB_HID_DWC.doepdma0_reg.val;
+    uint32_t diepctl0 = USB_HID_DWC.diepctl0_reg.val;
     const char *label = ctx ? ctx : "?";
     ESP_LOGI(TAG,
              "USB state [%s]: c=%d m=%d a=%d sof=%d req=%lu ok=%lu GOTG=0x%08lX "
@@ -490,7 +503,7 @@ static void usb_bus_monitor_cb(void *arg)
         return;
     }
 
-    if ((USB_DWC_HS.dctl_reg.val & 0x2U) != 0) {
+    if ((USB_HID_DWC.dctl_reg.val & 0x2U) != 0) {
         s_sof_recent = false;
         s_se0_ticks = 0;
         s_no_video_idle_ticks = 0;
@@ -498,7 +511,7 @@ static void usb_bus_monitor_cb(void *arg)
         return;
     }
 
-    uint32_t dsts = USB_DWC_HS.dsts_reg.val;
+    uint32_t dsts = USB_HID_DWC.dsts_reg.val;
     uint16_t fnsof = (uint16_t)((dsts >> 8) & 0x3FFFU);
     bool susp = (dsts & 0x1U) != 0;
     uint8_t lnsts = (uint8_t)((dsts >> 22) & 0x3U);
@@ -665,7 +678,7 @@ static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
         usb_clear_input_hold_state();
         s_kbd_busy_since_us = 0;
         s_hid_driver_alive = true;
-        s_last_fnsof = (uint16_t)((USB_DWC_HS.dsts_reg.val >> 8) & 0x3FFFU);
+        s_last_fnsof = (uint16_t)((USB_HID_DWC.dsts_reg.val >> 8) & 0x3FFFU);
         usb_enqueue_log(USB_LOG_ATTACHED, event->rhport, (uint8_t)tud_speed_get(), 0, NULL);
     } else if (event->id == TINYUSB_EVENT_DETACHED) {
         s_sof_recent = false;
@@ -694,7 +707,7 @@ static void usb_hid_event_cb(tinyusb_event_t *event, void *arg)
             s_sof_recent = true;
             s_se0_ticks = 0;
             s_no_video_idle_ticks = 0;
-            s_last_fnsof = (uint16_t)((USB_DWC_HS.dsts_reg.val >> 8) & 0x3FFFU);
+            s_last_fnsof = (uint16_t)((USB_HID_DWC.dsts_reg.val >> 8) & 0x3FFFU);
         }
         usb_enqueue_log(USB_LOG_RESUMED, 0, 0, 0, NULL);
 #endif
@@ -794,6 +807,7 @@ static esp_err_t usb_install_tinyusb_fs(uint32_t se0_ms)
 {
     esp_log_level_set("tusb_desc", ESP_LOG_WARN);
     tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG(usb_hid_event_cb);
+    tusb_cfg.port = USB_HID_PORT;
     tusb_cfg.task.xCoreID = 0;
     tusb_cfg.task.priority = 10;
     tusb_cfg.descriptor.device = &s_hid_device_descriptor;
@@ -804,7 +818,6 @@ static esp_err_t usb_install_tinyusb_fs(uint32_t se0_ms)
     tusb_cfg.descriptor.qualifier = NULL;
     tusb_cfg.descriptor.high_speed_config = s_hid_hs_config_descriptor;
 #endif
-    s_usb_rhport = (uint8_t)tusb_cfg.port;
     s_dma_err_since_install = false;
 
     // Preempt TinyUSB task (prio 10) right after tusb_rhport_init() so HS connect never exceeds USB hub debounce
@@ -824,15 +837,15 @@ static esp_err_t usb_install_tinyusb_fs(uint32_t se0_ms)
 
     tud_disconnect();
     usb_notify_host_unplugged();
-    usb_reset_utmi_se0_state();
+    usb_prepare_detached_phy();
     if (orig_prio <= tusb_cfg.task.priority) {
         vTaskPrioritySet(NULL, orig_prio);
     }
 
     vTaskDelay(pdMS_TO_TICKS(se0_ms));
     log_usb_hw_state_raw("se0_passive_init");
-    USB_DWC_HS.gintsts_reg.val = (1U << 23);
-    s_last_fnsof = (uint16_t)((USB_DWC_HS.dsts_reg.val >> 8) & 0x3FFFU);
+    USB_HID_DWC.gintsts_reg.val = (1U << 23);
+    s_last_fnsof = (uint16_t)((USB_HID_DWC.dsts_reg.val >> 8) & 0x3FFFU);
     s_sof_recent = false;
     s_se0_ticks = 0;
     s_no_video_idle_ticks = 0;
@@ -864,12 +877,12 @@ static void perform_hard_reattach(void)
     }
 
     bool need_full_reinstall = !tud_inited() || s_dma_err_since_install ||
-                               (USB_DWC_HS.dcfg_reg.devspd != 1U) ||
+                               (USB_HID_DWC.dcfg_reg.devspd != USB_HID_FULL_SPEED_DEVSPD) ||
                                (s_watchdog_try > 0 && (s_watchdog_try % 4) == 0);
 
     ESP_LOGW(TAG,
              "Performing USB %s re-attach (watchdog_try=%d, zombie_try=%d, dma_err=%lu)...",
-             need_full_reinstall ? "DWC2 + UTMI PHY hardware reset &" : "Full-Speed SE0",
+             need_full_reinstall ? "DWC2 + PHY hardware reset &" : "Full-Speed SE0",
              s_watchdog_try, s_zombie_reattach_tries, (unsigned long)s_dma_setup_err_count);
 
     if (need_full_reinstall) {
@@ -883,7 +896,7 @@ static void perform_hard_reattach(void)
             }
         }
 
-        // Wait 200ms for UTMI PHY settle, then usb_install_tinyusb_fs(1000) holds clean 1000ms FS SE0
+        // Let the PHY settle before installing the driver and reattaching.
         vTaskDelay(pdMS_TO_TICKS(200));
 
         esp_err_t ierr = usb_install_tinyusb_fs(1000);
@@ -892,23 +905,23 @@ static void perform_hard_reattach(void)
             ESP_LOGE(TAG, "USB hardware re-attach failed: %s", esp_err_to_name(ierr));
         } else {
             ESP_LOGI(TAG, "USB HID hardware re-attach complete (devspd=%u)",
-                     (unsigned)USB_DWC_HS.dcfg_reg.devspd);
+                     (unsigned)USB_HID_DWC.dcfg_reg.devspd);
         }
     } else {
         log_usb_hw_state_raw("pre_reattach");
         tud_disconnect();
         usb_notify_host_unplugged();
-        usb_reset_utmi_se0_state();
+        usb_prepare_detached_phy();
         vTaskDelay(pdMS_TO_TICKS(1000));
         log_usb_hw_state_raw("se0_passive_init");
-        USB_DWC_HS.gintsts_reg.val = (1U << 23);
-        s_last_fnsof = (uint16_t)((USB_DWC_HS.dsts_reg.val >> 8) & 0x3FFFU);
+        USB_HID_DWC.gintsts_reg.val = (1U << 23);
+        s_last_fnsof = (uint16_t)((USB_HID_DWC.dsts_reg.val >> 8) & 0x3FFFU);
         s_se0_ticks = 0;
         s_no_video_idle_ticks = 0;
         s_reattaching = false;
         tud_connect();
         ESP_LOGI(TAG, "USB HID Full-Speed SE0 re-attach complete (devspd=%u)",
-                 (unsigned)USB_DWC_HS.dcfg_reg.devspd);
+                 (unsigned)USB_HID_DWC.dcfg_reg.devspd);
     }
 
     if (s_watchdog_timer) {
@@ -1054,13 +1067,13 @@ static void hid_try_flush_pending_releases(void)
         return;
     }
 
-    if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+    if (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0) {
         if (tud_suspended() && tud_remote_wakeup()) {
-            for (int w = 0; w < 8 && (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0); w++) {
+            for (int w = 0; w < 8 && (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0); w++) {
                 vTaskDelay(pdMS_TO_TICKS(5));
             }
         }
-        if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+        if (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0) {
             return;
         }
     }
@@ -1130,7 +1143,7 @@ static void hid_worker_task(void *pvParameters)
             }
             if (event.type == HID_CMD_LIVENESS_PROBE) {
                 if (tud_mounted() && !s_reattaching && !tud_suspended() &&
-                    !(USB_DWC_HS.dsts_reg.val & 0x1U) &&
+                    !(USB_HID_DWC.dsts_reg.val & 0x1U) &&
                     s_kbd_report_ok == 0 && !s_kbd_any_key_down &&
                     !s_pending_kbd_up && !s_pending_kbd_state &&
                     tud_hid_n_ready(ITF_NUM_KEYBOARD)) {
@@ -1154,14 +1167,14 @@ static void hid_worker_task(void *pvParameters)
                 continue;
             }
 
-            if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+            if (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0) {
                 if (tud_suspended() && tud_remote_wakeup()) {
-                    for (int w = 0; w < 12 && (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0); w++) {
+                    for (int w = 0; w < 12 && (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0); w++) {
                         vTaskDelay(pdMS_TO_TICKS(5));
                     }
                 }
             }
-            if (tud_suspended() || (USB_DWC_HS.dsts_reg.val & 0x1U) != 0) {
+            if (tud_suspended() || (USB_HID_DWC.dsts_reg.val & 0x1U) != 0) {
                 hid_latch_unsent_release(&event);
                 int64_t now_us = esp_timer_get_time();
                 if ((now_us - s_last_input_reattach_us) >= 5000000LL) {

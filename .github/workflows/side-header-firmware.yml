@@ -1,0 +1,50 @@
+name: Build P4 Nano C6 side-header firmware
+
+on:
+  push:
+    branches: [nano-c6-side-usb]
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v5.5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build ESPCUA for the P4 v3.x and C6 with side-header USB
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . /opt/esp/entrypoint.sh
+
+          build_dir=build_side_header
+          artifact_dir=dist/p4-nano-c6-v3-side-header
+          printf '%s\n' 'CONFIG_KVM_USB_HID_SIDE_HEADER=y' > sdkconfig.local
+          idf.py -B "$build_dir" -DBOARD=p4-nano-c6-v3 -DSDKCONFIG="$build_dir/sdkconfig" build
+          grep -qx 'CONFIG_KVM_USB_HID_SIDE_HEADER=y' "$build_dir/sdkconfig"
+          grep -Eq '^CONFIG_(SLAVE_IDF_TARGET|ESP_HOSTED_CP_TARGET)_ESP32C6=y$' "$build_dir/sdkconfig"
+
+          mkdir -p "$artifact_dir"
+          cp "$build_dir/espcua.bin" "$artifact_dir/espcua-p4-nano-c6-v3-side-header-app.bin"
+          (
+            cd "$build_dir"
+            python -m esptool --chip esp32p4 merge_bin -o "../$artifact_dir/espcua-p4-nano-c6-v3-side-header-merged.bin" @flash_args
+          )
+          (
+            cd "$artifact_dir"
+            sha256sum ./*.bin > SHA256SUMS
+          )
+
+      - name: Upload firmware images
+        uses: actions/upload-artifact@v4
+        with:
+          name: espcua-p4-nano-c6-v3-side-header
+          path: dist/p4-nano-c6-v3-side-header
+          if-no-files-found: error
