@@ -1,8 +1,11 @@
+# ESP-IDF build & local configuration
 build/
 managed_components/
 sdkconfig
 sdkconfig.old
 sdkconfig.local
+
+# Python & packaging artifacts
 .venv/
 *.egg-info/
 .eggs/
@@ -10,8 +13,19 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
-.DS_Store
-desktop.jpg
 dist/
-/espcua-driver/
+
+# OS & IDE files
+.DS_Store
+.vscode/
+.idea/
+
+# Local runtime & projected harness configs
+desktop.jpg
 .espcua.local.json
+.mcp.json
+.codex/
+.claude/
+.dsh/
+.cursor/
+.agents/plugins/

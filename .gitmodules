@@ -1,0 +1,4 @@
+[submodule "espcua-driver"]
+	path = espcua-driver
+	url = https://github.com/chnzzh/espcua-driver.git
+	branch = main
