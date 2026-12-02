@@ -22,14 +22,14 @@ menu "ESP32-P4 IP-KVM Configuration"
 
     menu "Hardware Pin Configuration"
         config KVM_USB_HID_SIDE_HEADER
-            bool "Use GPIO26/GPIO27 for USB keyboard and mouse"
+            bool "Default to USB HID Port 2"
             depends on IDF_TARGET_ESP32P4
             default n
             help
-                Use the native full-speed USB OTG controller for HID. With
-                the default PHY routing, GPIO26 is D- and GPIO27 is D+.
-                Connect ground and leave VBUS disconnected when the board
-                has its own power supply.
+                Select Port 2 on first boot, before a port has been saved.
+                Port 2 uses full-speed USB OTG on GPIO26/GPIO27. Port 1
+                uses the high-speed OTG controller. The web console can
+                save either port for subsequent boots.
 
         config KVM_I2C_SDA_PIN
             int "C790 I2C SDA GPIO"

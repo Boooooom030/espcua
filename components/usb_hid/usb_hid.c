@@ -2,6 +2,7 @@
 #include <string.h>
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -16,24 +17,51 @@
 #include "class/hid/hid_device.h"
 #include "device/dcd.h"
 #include "soc/usb_dwc_struct.h"
-#ifndef CONFIG_KVM_USB_HID_SIDE_HEADER
 #include "esp_private/usb_phy.h"
 #if CONFIG_IDF_TARGET_ESP32P4 && !CONFIG_ESP32P4_SELECTS_REV_LESS_V3
 #include "soc/lp_system_struct.h"
 #endif
-#endif
 
 #ifdef CONFIG_KVM_USB_HID_SIDE_HEADER
-#define USB_HID_PORT TINYUSB_PORT_FULL_SPEED_0
-#define USB_HID_DWC USB_DWC_FS
-#define USB_HID_FULL_SPEED_DEVSPD 3U // Native full-speed PHY
+#define USB_HID_DEFAULT_PORT USB_HID_PORT_SIDE_HEADER
 #else
-#define USB_HID_PORT TINYUSB_PORT_HIGH_SPEED_0
-#define USB_HID_DWC USB_DWC_HS
-#define USB_HID_FULL_SPEED_DEVSPD 1U // UTMI PHY operating at full speed
+#define USB_HID_DEFAULT_PORT USB_HID_PORT_USB_A
 #endif
 
+static const struct {
+    tinyusb_port_t controller_port;
+    usb_dwc_dev_t *registers;
+    uint8_t full_speed_devspd;
+} s_usb_port_routes[] = {
+    [USB_HID_PORT_USB_A] = {TINYUSB_PORT_HIGH_SPEED_0, &USB_DWC_HS, 1}, // UTMI at full speed
+    [USB_HID_PORT_SIDE_HEADER] = {TINYUSB_PORT_FULL_SPEED_0, &USB_DWC_FS, 3}, // Native full-speed PHY
+};
+
+static usb_hid_port_t s_usb_port = USB_HID_DEFAULT_PORT;
+#define USB_HID_DWC (*s_usb_port_routes[s_usb_port].registers)
+
 static const char *TAG = "USB_HID";
+static const char *USB_HID_NVS_NAMESPACE = "kvm_usb";
+static const char *USB_HID_NVS_KEY_PORT = "port";
+
+static usb_hid_port_t usb_hid_load_port(void)
+{
+    nvs_handle_t handle;
+    uint8_t port = 0;
+    esp_err_t ret = nvs_open(USB_HID_NVS_NAMESPACE, NVS_READONLY, &handle);
+    if (ret == ESP_OK) {
+        ret = nvs_get_u8(handle, USB_HID_NVS_KEY_PORT, &port);
+        nvs_close(handle);
+        if (ret == ESP_OK && (port == USB_HID_PORT_USB_A || port == USB_HID_PORT_SIDE_HEADER)) {
+            return (usb_hid_port_t)port;
+        }
+    }
+    if (ret != ESP_ERR_NVS_NOT_FOUND) {
+        ESP_LOGW(TAG, "USB port setting unavailable (port=%u, %s), using default Port %u",
+                 (unsigned)port, esp_err_to_name(ret), (unsigned)USB_HID_DEFAULT_PORT);
+    }
+    return USB_HID_DEFAULT_PORT;
+}
 
 // Interface Indexes
 #define ITF_NUM_KEYBOARD      0
@@ -347,7 +375,7 @@ static void usb_notify_host_unplugged(void)
     usb_clear_input_hold_state();
     clear_led_status_on_detach();
     if (tud_inited() && (tud_mounted() || tud_connected())) {
-        dcd_event_bus_signal(USB_HID_PORT, DCD_EVENT_UNPLUGGED, false);
+        dcd_event_bus_signal(s_usb_port_routes[s_usb_port].controller_port, DCD_EVENT_UNPLUGGED, false);
     }
 }
 
@@ -364,11 +392,13 @@ static void usb_mark_kbd_driver_alive(void)
 
 static void usb_prepare_detached_phy(void)
 {
-#ifndef CONFIG_KVM_USB_HID_SIDE_HEADER
+    if (s_usb_port != USB_HID_PORT_USB_A) {
+        return;
+    }
     usb_phy_set_otg_suspend_state(false);
 #if (TUD_OPT_HIGH_SPEED)
     // Keep TinyUSB default GUSBCFG.usbtrdtim=5 for 16-bit 30MHz UTMI+ PHY
-    USB_HID_DWC.dcfg_reg.devspd = USB_HID_FULL_SPEED_DEVSPD;
+    USB_HID_DWC.dcfg_reg.devspd = s_usb_port_routes[s_usb_port].full_speed_devspd;
 #endif
 #if CONFIG_IDF_TARGET_ESP32P4 && !CONFIG_ESP32P4_SELECTS_REV_LESS_V3
     // Briefly pulse UTMI 15k pulldowns while SDIS=1 to bleed residual pad charge on floating lines
@@ -377,7 +407,6 @@ static void usb_prepare_detached_phy(void)
     vTaskDelay(pdMS_TO_TICKS(2));
     LP_SYS.hp_usb_otghs_phy_ctrl.hp_utmiotg_dppulldown = 0;
     LP_SYS.hp_usb_otghs_phy_ctrl.hp_utmiotg_dmpulldown = 0;
-#endif
 #endif
 }
 
@@ -807,7 +836,7 @@ static esp_err_t usb_install_tinyusb_fs(uint32_t se0_ms)
 {
     esp_log_level_set("tusb_desc", ESP_LOG_WARN);
     tinyusb_config_t tusb_cfg = TINYUSB_DEFAULT_CONFIG(usb_hid_event_cb);
-    tusb_cfg.port = USB_HID_PORT;
+    tusb_cfg.port = s_usb_port_routes[s_usb_port].controller_port;
     tusb_cfg.task.xCoreID = 0;
     tusb_cfg.task.priority = 10;
     tusb_cfg.descriptor.device = &s_hid_device_descriptor;
@@ -877,7 +906,7 @@ static void perform_hard_reattach(void)
     }
 
     bool need_full_reinstall = !tud_inited() || s_dma_err_since_install ||
-                               (USB_HID_DWC.dcfg_reg.devspd != USB_HID_FULL_SPEED_DEVSPD) ||
+                               (USB_HID_DWC.dcfg_reg.devspd != s_usb_port_routes[s_usb_port].full_speed_devspd) ||
                                (s_watchdog_try > 0 && (s_watchdog_try % 4) == 0);
 
     ESP_LOGW(TAG,
@@ -1404,7 +1433,8 @@ static const ascii_to_hid_t ascii_map[128] = {
 
 esp_err_t usb_hid_init(void)
 {
-    ESP_LOGI(TAG, "Initializing USB TinyUSB composite HID stack (Dual HID: Boot Keyboard + Mouse)...");
+    s_usb_port = usb_hid_load_port();
+    ESP_LOGI(TAG, "Initializing TinyUSB keyboard and mouse on Port %u...", (unsigned)s_usb_port);
 
     s_hid_mutex = xSemaphoreCreateMutex();
     s_hid_queue = xQueueCreate(64, sizeof(hid_event_t));
@@ -1442,6 +1472,30 @@ esp_err_t usb_hid_init(void)
     xTaskCreatePinnedToCore(hid_worker_task, "hid_worker", 6144, NULL, 6, NULL, 0);
     ESP_LOGI(TAG, "USB HID subsystem ready");
     return ESP_OK;
+}
+
+usb_hid_port_t usb_hid_get_port(void)
+{
+    return s_usb_port;
+}
+
+esp_err_t usb_hid_save_port(usb_hid_port_t port)
+{
+    if (port != USB_HID_PORT_USB_A && port != USB_HID_PORT_SIDE_HEADER) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    nvs_handle_t handle;
+    esp_err_t ret = nvs_open(USB_HID_NVS_NAMESPACE, NVS_READWRITE, &handle);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_set_u8(handle, USB_HID_NVS_KEY_PORT, (uint8_t)port);
+    if (ret == ESP_OK) {
+        ret = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return ret;
 }
 
 esp_err_t usb_hid_keyboard_raw(uint8_t modifiers, const uint8_t keycodes[6])
