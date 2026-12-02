@@ -1,18 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="388" height="48" viewBox="0 0 388 48" role="img" aria-label="Flash ESPCUA Firmware via WebSerial">
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="42" viewBox="0 0 196 42" role="img" aria-label="Flash Firmware">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a"/>
-      <stop offset="100%" stop-color="#1e293b"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+    <linearGradient id="btnBg" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#10b981"/>
       <stop offset="100%" stop-color="#059669"/>
     </linearGradient>
   </defs>
-  <rect x="0.75" y="0.75" width="386.5" height="46.5" rx="10" fill="url(#bg)" stroke="#334155" stroke-width="1.5"/>
-  <rect x="8" y="8" width="32" height="32" rx="7" fill="url(#accent)"/>
-  <path d="M25.5 14L18.5 25h5.2l-1.2 9 7-11h-5.2l1.2-9z" fill="#ffffff"/>
-  <text x="50" y="22" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="13.5" font-weight="700">Flash ESPCUA Firmware · 一键网页刷入固件</text>
-  <text x="50" y="37" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="11">ESP32-P4 WebSerial Installer + USB-C Wi-Fi Setup (Chrome / Edge)</text>
-  <path d="M366 19l5 5-5 5" fill="none" stroke="#10b981" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="0.75" y="0.75" width="194.5" height="40.5" rx="9" fill="url(#btnBg)" stroke="#047857" stroke-width="1.5"/>
+  <path d="M29.5 11.5L22.5 22h5l-1 8.5 7-10.5h-5l1-8.5z" fill="#ffffff"/>
+  <text x="44" y="26" fill="#ffffff" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" font-size="15" font-weight="700" letter-spacing="0.2">Flash Firmware</text>
+  <path d="M173 16.5l4.5 4.5-4.5 4.5" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

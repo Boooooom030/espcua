@@ -2,7 +2,7 @@
 
 [![Flash ESPCUA Firmware](docs/flasher/flash-button.svg)](https://chnzzh.github.io/espcua/)
 
-An open-source, bare-metal IP-KVM solution built for the **Waveshare ESP32-P4-Nano-WiFi6-DB** development board paired with the **Geekworm C790 (Toshiba TC358743XBG)** HDMI-to-CSI bridge module. ESPCUA enables multimodal/text AI coding agents (**Antigravity**, **Claude Code**, **OpenAI Codex**, **DeepSeek Harness `dsh`**, **Cursor**), computer-use frameworks, and human administrators to observe and operate physical machines from UEFI/BIOS setup all the way through the OS desktop—with **zero software installed on the target computer**.
+An open-source, bare-metal IP-KVM solution built for the **Waveshare ESP32-P4-Nano** (`ESP32-C6` 2.4GHz) and **Waveshare ESP32-P4-Nano-WiFi6-DB** (`ESP32-C5` 2.4G/5GHz Dual-Band) development boards paired with the **Geekworm C790 (Toshiba TC358743XBG)** HDMI-to-CSI bridge module. ESPCUA enables multimodal/text AI coding agents (**Antigravity**, **Claude Code**, **OpenAI Codex**, **DeepSeek Harness `dsh`**, **Cursor**), computer-use frameworks, and human administrators to observe and operate physical machines from UEFI/BIOS setup all the way through the OS desktop—with **zero software installed on the target computer**.
 
 > **One-Click Firmware Flash (No ESP-IDF Needed)**: Plug the ESP32-P4-Nano's `USB-C (UART / USB-Serial-JTAG)` port into your computer and open **[https://chnzzh.github.io/espcua/](https://chnzzh.github.io/espcua/)** in Chrome or Edge to flash the latest firmware and configure Wi-Fi directly in your browser.  
 > **For AI Agents**: If a user asked you to install or mount `espcua-driver` into a project repository, read **[AGENT_INSTALL.md](./AGENT_INSTALL.md)** directly for repo-local, zero-dependency setup instructions.
@@ -57,6 +57,7 @@ espcua/
 │   ├── usb_hid/                 # TinyUSB composite HID (Keyboard + Abs Pointer + Rel Mouse + SE0 re-attach)
 │   ├── atx_control/             # Optocoupler ATX power/reset control & S3 sleep state machine
 │   └── kvm_network/             # HTTP REST, MJPEG, WS HID (/ws/hid), Multi-WiFi NVS, USB CLI & Web UI
+├── boards/                      # Board profiles: p4-nano-c6-v1, p4-nano-c6-v3, p4-nano-wifi6-db
 ├── espcua-driver/               # Git submodule -> https://github.com/chnzzh/espcua-driver (Skill, CLI & MCP)
 ├── host/                        # Canonical Python package, bundle builder, sync checker & 70-case test suite
 ├── docs/flasher/                # WebSerial one-click firmware installer & USB-C Wi-Fi setup page (GitHub Pages)
@@ -137,10 +138,10 @@ Motherboard front-panel pins must be connected via galvanic isolation circuits (
 
 [![Flash ESPCUA Firmware](docs/flasher/flash-button.svg)](https://chnzzh.github.io/espcua/)
 
-1. Connect your computer to the Waveshare ESP32-P4-Nano's **`USB-C (UART / USB-Serial-JTAG)`** port (not the USB-A OTG HID port).
+1. Connect your computer to the board's **`USB-C (UART / USB-Serial-JTAG)`** port (not the USB-A OTG HID port).
 2. Open **[https://chnzzh.github.io/espcua/](https://chnzzh.github.io/espcua/)** in desktop **Chrome**, **Microsoft Edge**, **Brave**, or **Opera**.
-3. Click **Connect USB-C & Install Firmware** (leave *Erase device* unchecked when upgrading to preserve saved NVS Wi-Fi credentials).
-4. *(Optional)* Right on the same page, click **Connect USB Console & Scan Wi-Fi** to save your router's 2.4GHz/5GHz Wi-Fi credentials into NVS and automatically obtain your KVM's LAN IP (`http://<IP>/` & `http://espcua.local/`).
+3. Select your hardware variant (`ESP32-P4-Nano` Chip `v1.x` / `v3.x` or `ESP32-P4-Nano-WiFi6-DB`) and click **Flash Firmware** (leave *Erase device* unchecked when upgrading to preserve saved NVS Wi-Fi credentials).
+4. *(Optional)* Right on the same page, click **Connect USB Console & Scan Wi-Fi** to save your router's Wi-Fi credentials into NVS and automatically obtain your KVM's LAN IP (`http://<IP>/` & `http://espcua.local/`).
 
 ### Option B: Build & Flash from Source (ESP-IDF)
 
@@ -149,25 +150,29 @@ Motherboard front-panel pins must be connected via galvanic isolation circuits (
   ```bash
   . $HOME/esp/esp-idf/export.sh
   ```
-- **Waveshare Onboard ESP32-C5 Co-Processor**: `sdkconfig.defaults` configures SDIO pins (`GPIO 14–19`, reset `GPIO 54`) for the Waveshare ESP32-P4-Nano-WiFi6-DB's onboard **ESP32-C5** Wi-Fi 6 co-processor via `espressif/esp_hosted`. Keep the factory `esp-hosted` slave firmware on the ESP32-C5 intact.
+- **Supported Waveshare Boards (`-DBOARD=<profile>`)**:
+  - `p4-nano-c6-v1`: **Waveshare ESP32-P4-Nano** (`ESP32-C6` 2.4GHz Wi-Fi 6 + `ESP32-P4NRW32` Chip v1.x)
+  - `p4-nano-c6-v3`: **Waveshare ESP32-P4-Nano** (`ESP32-C6` 2.4GHz Wi-Fi 6 + `ESP32-P4NRW32X` Chip v3.x)
+  - `p4-nano-wifi6-db` *(default)*: **Waveshare ESP32-P4-Nano-WiFi6-DB** (`ESP32-C5` 2.4G/5GHz Dual-Band + `ESP32-P4NRW32X` Chip v3.x)
 
 #### Step-by-Step Compilation & Flashing
 ```bash
 cd espcua
 
 # 1. (Optional) Pre-seed default Wi-Fi credentials before generating sdkconfig.
-#    CMakeLists.txt automatically layers sdkconfig.local (git-ignored) over sdkconfig.defaults.
-#    You can also skip this step and configure Wi-Fi via the ESPCUA-Setup hotspot or USB serial CLI!
+#    You can also skip this step and configure Wi-Fi via the Web Flasher, ESPCUA-Setup hotspot, or USB serial CLI!
 cp sdkconfig.local.example sdkconfig.local
 # Edit sdkconfig.local with your Wi-Fi SSID and password
 
-# 2. Set target to ESP32-P4 and generate sdkconfig
-idf.py set-target esp32p4
+# 2. Compile for your board variant:
+#    - Standard ESP32-P4-Nano (Chip v1.x / ESP32-P4NRW32):
+idf.py -DBOARD=p4-nano-c6-v1 build
+#    - Standard ESP32-P4-Nano (Chip v3.x / ESP32-P4NRW32X):
+# idf.py -DBOARD=p4-nano-c6-v3 build
+#    - ESP32-P4-Nano-WiFi6-DB (ESP32-C5 Dual-Band, default):
+# idf.py -DBOARD=p4-nano-wifi6-db build
 
-# 3. Compile the firmware
-idf.py build
-
-# 4. Flash to ESP32-P4-Nano (USB-C Serial/JTAG port) and open monitor
+# 3. Flash to ESP32-P4-Nano (USB-C Serial/JTAG port) and open monitor
 idf.py -p /dev/ttyACM0 flash monitor   # macOS: /dev/cu.usbmodem*
 ```
 

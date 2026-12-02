@@ -2545,24 +2545,41 @@ class TestRepoConfigQualityAndMCP(MockServerTestCase):
     def test_web_flasher_manifest_and_partition_offsets(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         flasher_dir = os.path.join(repo_root, "docs", "flasher")
-        manifest_path = os.path.join(flasher_dir, "manifest.json")
+        boards_dir = os.path.join(repo_root, "boards")
         html_path = os.path.join(flasher_dir, "index.html")
         svg_path = os.path.join(flasher_dir, "flash-button.svg")
 
-        with open(manifest_path, "r", encoding="utf-8") as f:
-            manifest = json.load(f)
-        self.assertEqual(len(manifest["builds"]), 1)
-        build = manifest["builds"][0]
-        self.assertEqual(build["chipFamily"], "ESP32-P4")
-        offsets = {p["path"]: p["offset"] for p in build["parts"]}
-        self.assertEqual(
-            offsets,
-            {
-                "firmware/bootloader.bin": 0x2000,
-                "firmware/partition-table.bin": 0x8000,
-                "firmware/espcua.bin": 0x10000,
-            },
-        )
+        expected_boards = ("p4-nano-c6-v1", "p4-nano-c6-v3", "p4-nano-wifi6-db")
+        for board_id in expected_boards:
+            bfile = os.path.join(boards_dir, f"{board_id}.defaults")
+            self.assertTrue(os.path.isfile(bfile), f"Missing board profile: {bfile}")
+
+            mpath = os.path.join(flasher_dir, f"manifest-{board_id}.json")
+            with open(mpath, "r", encoding="utf-8") as f:
+                manifest = json.load(f)
+            self.assertEqual(len(manifest["builds"]), 1)
+            build = manifest["builds"][0]
+            self.assertEqual(build["chipFamily"], "ESP32-P4")
+            offsets = {p["path"]: p["offset"] for p in build["parts"]}
+            self.assertEqual(
+                offsets,
+                {
+                    f"firmware/{board_id}/bootloader.bin": 0x2000,
+                    f"firmware/{board_id}/partition-table.bin": 0x8000,
+                    f"firmware/{board_id}/espcua.bin": 0x10000,
+                },
+            )
+
+        with open(os.path.join(boards_dir, "p4-nano-c6-v1.defaults"), "r", encoding="utf-8") as f:
+            c6_v1 = f.read()
+        self.assertIn("CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y", c6_v1)
+        self.assertIn("CONFIG_SLAVE_IDF_TARGET_ESP32C6=y", c6_v1)
+        self.assertIn("CONFIG_ESP_HOSTED_CP_TARGET_ESP32C6=y", c6_v1)
+
+        with open(os.path.join(boards_dir, "p4-nano-wifi6-db.defaults"), "r", encoding="utf-8") as f:
+            c5_db = f.read()
+        self.assertIn("CONFIG_SLAVE_IDF_TARGET_ESP32C5=y", c5_db)
+        self.assertIn("CONFIG_ESP_HOSTED_CP_TARGET_ESP32C5=y", c5_db)
 
         # Ensure NVS partition at 0x9000..0xEFFF is never overwritten during non-erase upgrades
         with open(os.path.join(repo_root, "partitions.csv"), "r", encoding="utf-8") as f:
@@ -2572,13 +2589,17 @@ class TestRepoConfigQualityAndMCP(MockServerTestCase):
 
         with open(html_path, "r", encoding="utf-8") as f:
             html = f.read()
+        self.assertIn("installSerialPortLifecycleGuard", html)
         self.assertIn("<esp-web-install-button", html)
-        self.assertIn('manifest="./manifest.json"', html)
-        self.assertIn("wifi set", html)
+        self.assertIn('id="board-select"', html)
+        self.assertIn(">⚡ Flash Firmware</button>", html)
 
         with open(svg_path, "r", encoding="utf-8") as f:
             svg = f.read()
         self.assertIn("<svg", svg)
+        self.assertEqual(svg.count("<text "), 1, "SVG button must contain only a single label without small subtitle text")
+        self.assertIn(">Flash Firmware</text>", svg)
+        self.assertTrue(all(ord(ch) < 128 for ch in svg), "SVG button text must be pure ASCII English")
 
 
 if __name__ == "__main__":

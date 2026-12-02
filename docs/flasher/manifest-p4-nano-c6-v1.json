@@ -1,0 +1,16 @@
+{
+  "name": "ESPCUA (ESP32-P4-Nano · ESP32-C6 · Chip v1.x)",
+  "version": "1.1.0",
+  "home_assistant_domain": "espcua",
+  "new_install_prompt_erase": true,
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "parts": [
+        { "path": "firmware/p4-nano-c6-v1/bootloader.bin", "offset": 8192 },
+        { "path": "firmware/p4-nano-c6-v1/partition-table.bin", "offset": 32768 },
+        { "path": "firmware/p4-nano-c6-v1/espcua.bin", "offset": 65536 }
+      ]
+    }
+  ]
+}

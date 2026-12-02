@@ -7,6 +7,7 @@ on:
       - "CMakeLists.txt"
       - "partitions.csv"
       - "sdkconfig.defaults"
+      - "boards/**"
       - "dependencies.lock"
       - "main/**"
       - "components/**"
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   build-flasher-site:
-    name: Build ESP32-P4 Firmware & Web Flasher Bundle
+    name: Build Multi-Board ESP32-P4 Firmwares & Web Flasher
     runs-on: ubuntu-latest
     container:
       image: espressif/idf:release-v5.5
@@ -33,35 +34,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compile ESP32-P4 firmware & assemble Web Flasher site
+      - name: Compile all ESP32-P4 board variants & assemble Web Flasher site
         shell: bash
         run: |
           set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . /opt/esp/entrypoint.sh
 
-          # Ensure zero local credential leakage
-          rm -f sdkconfig sdkconfig.local
-          idf.py build
-
-          # Create single-file 0x0 merged binary for offline esptool users
-          (cd build && python -m esptool --chip esp32p4 merge_bin -o espcua-esp32p4-merged.bin @flash_args)
-
           mkdir -p _site/firmware
           cp docs/flasher/index.html _site/index.html
           cp docs/flasher/flash-button.svg _site/flash-button.svg
           touch _site/.nojekyll
 
-          cp build/bootloader/bootloader.bin _site/firmware/bootloader.bin
-          cp build/partition_table/partition-table.bin _site/firmware/partition-table.bin
-          cp build/espcua.bin _site/firmware/espcua.bin
-          cp build/espcua-esp32p4-merged.bin _site/firmware/espcua-esp32p4-merged.bin
+          BOARDS=("p4-nano-c6-v1" "p4-nano-c6-v3" "p4-nano-wifi6-db")
+          for BOARD in "${BOARDS[@]}"; do
+            echo "=== Building firmware variant: ${BOARD} ==="
+            BDIR="build_${BOARD//-/_}"
+            rm -f sdkconfig sdkconfig.old sdkconfig.local
+            idf.py -B "${BDIR}" -DBOARD="${BOARD}" build
+
+            (cd "${BDIR}" && python -m esptool --chip esp32p4 merge_bin -o espcua-esp32p4-merged.bin @flash_args)
+
+            mkdir -p "_site/firmware/${BOARD}"
+            cp "${BDIR}/bootloader/bootloader.bin" "_site/firmware/${BOARD}/bootloader.bin"
+            cp "${BDIR}/partition_table/partition-table.bin" "_site/firmware/${BOARD}/partition-table.bin"
+            cp "${BDIR}/espcua.bin" "_site/firmware/${BOARD}/espcua.bin"
+            cp "${BDIR}/espcua-esp32p4-merged.bin" "_site/firmware/${BOARD}/espcua-esp32p4-merged.bin"
+          done
+
+          # Keep default root firmware paths populated for manifest.json compatibility
+          cp _site/firmware/p4-nano-wifi6-db/bootloader.bin _site/firmware/bootloader.bin
+          cp _site/firmware/p4-nano-wifi6-db/partition-table.bin _site/firmware/partition-table.bin
+          cp _site/firmware/p4-nano-wifi6-db/espcua.bin _site/firmware/espcua.bin
+          cp _site/firmware/p4-nano-wifi6-db/espcua-esp32p4-merged.bin _site/firmware/espcua-esp32p4-merged.bin
 
           export IDF_VER=$(idf.py --version | awk '{print $2}')
           export BUILT_AT=$(date -u +"%Y-%m-%d %H:%M UTC")
           export SHORT_SHA="${GITHUB_SHA:0:7}"
 
           python3 - <<'PY'
+          import glob
           import json
           import os
 
@@ -70,18 +82,21 @@ jobs:
           idf_ver = os.environ["IDF_VER"]
           built_at = os.environ["BUILT_AT"]
 
-          with open("docs/flasher/manifest.json", "r", encoding="utf-8") as f:
-              manifest = json.load(f)
-          manifest["version"] = f"1.1.0 ({short_sha})"
-          with open("_site/manifest.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, indent=2)
-              f.write("\n")
+          for mpath in sorted(glob.glob("docs/flasher/manifest*.json")):
+              with open(mpath, "r", encoding="utf-8") as f:
+                  manifest = json.load(f)
+              manifest["version"] = f"1.1.0 ({short_sha})"
+              out_name = os.path.basename(mpath)
+              with open(os.path.join("_site", out_name), "w", encoding="utf-8") as f:
+                  json.dump(manifest, f, indent=2)
+                  f.write("\n")
 
           info = {
               "version": f"v1.1.0 ({short_sha})",
               "commit": full_sha,
               "idf_version": idf_ver,
               "built_at": built_at,
+              "boards": ["p4-nano-c6-v1", "p4-nano-c6-v3", "p4-nano-wifi6-db"],
           }
           with open("_site/build-info.json", "w", encoding="utf-8") as f:
               json.dump(info, f, indent=2)

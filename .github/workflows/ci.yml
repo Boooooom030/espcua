@@ -47,9 +47,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Compile ESP32-P4 IP-KVM firmware
+      - name: Compile ESP32-P4 IP-KVM firmware (WiFi6-DB C5 v3.x & Standard Nano C6 v1.x)
         shell: bash
         run: |
+          set -euo pipefail
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . /opt/esp/entrypoint.sh
-          idf.py build
+          rm -f sdkconfig sdkconfig.old sdkconfig.local
+          idf.py -B build_wifi6_db -DBOARD=p4-nano-wifi6-db build
+          rm -f sdkconfig sdkconfig.old sdkconfig.local
+          idf.py -B build_c6_v1 -DBOARD=p4-nano-c6-v1 build
