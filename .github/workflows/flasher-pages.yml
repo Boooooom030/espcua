@@ -51,7 +51,7 @@ jobs:
             echo "=== Building firmware variant: ${BOARD} ==="
             BDIR="build_${BOARD//-/_}"
             rm -f sdkconfig sdkconfig.old sdkconfig.local
-            idf.py -B "${BDIR}" -DBOARD="${BOARD}" build
+            idf.py -B "${BDIR}" -DBOARD="${BOARD}" -DSDKCONFIG="${BDIR}/sdkconfig" build
 
             (cd "${BDIR}" && python -m esptool --chip esp32p4 merge_bin -o espcua-esp32p4-merged.bin @flash_args)
 

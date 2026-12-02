@@ -149,9 +149,11 @@ static esp_err_t configure_p4_csi_bridge_and_isp(uint16_t width, uint16_t height
     MIPI_CSI_BRIDGE.data_type_cfg.data_type_min = 0x1Eu;
     MIPI_CSI_BRIDGE.data_type_cfg.data_type_max = 0x1Eu;
     MIPI_CSI_BRIDGE.int_clr.val = 0x3Fu;
+#if !CONFIG_ESP32P4_SELECTS_REV_LESS_V3
     MIPI_CSI_BRIDGE.host_cm_ctrl.csi_host_cm_en = 1;
     MIPI_CSI_BRIDGE.host_cm_ctrl.csi_host_cm_bypass = 1;
     MIPI_CSI_BRIDGE.host_cm_ctrl.csi_host_cm_8bit_swap = 1;
+#endif
 
     return isp_ret;
 }
@@ -401,6 +403,9 @@ static void stream_worker_task(void *pvParameters)
                             .src_type = JPEG_ENCODE_IN_FORMAT_YUV422,
                             .sub_sample = JPEG_DOWN_SAMPLING_YUV422,
                             .image_quality = enc_quality,
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+                            .pixel_reverse = true,
+#endif
                         };
 
                         int64_t t_enc_start = esp_timer_get_time();
@@ -453,6 +458,9 @@ static void stream_worker_task(void *pvParameters)
                                 .src_type = JPEG_ENCODE_IN_FORMAT_YUV422,
                                 .sub_sample = JPEG_DOWN_SAMPLING_YUV422,
                                 .image_quality = snap_q,
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+                                .pixel_reverse = true,
+#endif
                             };
                             snap_err = jpeg_encoder_process(s_pipe.jpeg_handle, &snap_cfg,
                                                             raw_src, enc_raw_size,

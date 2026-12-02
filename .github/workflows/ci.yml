@@ -54,6 +54,5 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           . /opt/esp/entrypoint.sh
           rm -f sdkconfig sdkconfig.old sdkconfig.local
-          idf.py -B build_wifi6_db -DBOARD=p4-nano-wifi6-db build
-          rm -f sdkconfig sdkconfig.old sdkconfig.local
-          idf.py -B build_c6_v1 -DBOARD=p4-nano-c6-v1 build
+          idf.py -B build_wifi6_db -DBOARD=p4-nano-wifi6-db -DSDKCONFIG=build_wifi6_db/sdkconfig build
+          idf.py -B build_c6_v1 -DBOARD=p4-nano-c6-v1 -DSDKCONFIG=build_c6_v1/sdkconfig build
