@@ -1316,7 +1316,9 @@ class TestWebUIAndLogs(MockServerTestCase):
 
     def test_skill_portability_and_launcher(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        skill_dir = os.path.join(repo_root, ".agents", "skills", "espcua-driver")
+        skill_dir = os.path.join(repo_root, "espcua-driver", "skills", "espcua-driver")
+        if not os.path.isdir(skill_dir):
+            self.skipTest("espcua-driver submodule is not initialized")
         for rel_path in ("SKILL.md", os.path.join("references", "WORKFLOW.md")):
             fpath = os.path.join(skill_dir, rel_path)
             self.assertTrue(os.path.exists(fpath), f"Missing skill file: {fpath}")
@@ -1657,9 +1659,11 @@ class TestSDKAuditRegressions(MockServerTestCase):
     def test_skill_bundled_sdk_parity_and_standalone_import(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         host_pkg = os.path.join(repo_root, "host", "espcua")
-        skill_dir = os.path.join(repo_root, ".agents", "skills", "espcua-driver")
+        skill_dir = os.path.join(repo_root, "espcua-driver", "skills", "espcua-driver")
+        if not os.path.isdir(skill_dir):
+            self.skipTest("espcua-driver submodule is not initialized")
         skill_pkg = os.path.join(skill_dir, "scripts", "espcua")
-        self.assertTrue(os.path.isdir(skill_pkg), "Bundled scripts/espcua missing in .agents/skills/espcua-driver")
+        self.assertTrue(os.path.isdir(skill_pkg), "Bundled scripts/espcua missing in espcua-driver/skills/espcua-driver")
 
         for fname in ("__init__.py", "adapter.py", "cli.py", "client.py", "keymap.py"):
             with open(os.path.join(host_pkg, fname), "rb") as fa, open(
@@ -2351,10 +2355,12 @@ class TestRepoConfigQualityAndMCP(MockServerTestCase):
     def test_repo_first_installer_isolation_and_package_parity(self):
         repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         host_pkg = os.path.join(repo_root, "host", "espcua")
-        ws_skill_pkg = os.path.join(repo_root, ".agents", "skills", "espcua-driver", "scripts", "espcua")
         standalone_repo = os.path.join(repo_root, "espcua-driver")
+        ws_skill_pkg = os.path.join(standalone_repo, "skills", "espcua-driver", "scripts", "espcua")
+        if not os.path.isdir(ws_skill_pkg):
+            self.skipTest("espcua-driver submodule is not initialized")
 
-        # 1. Byte-for-byte parity between host/espcua and workspace bundled skill package
+        # 1. Byte-for-byte parity between host/espcua and submodule bundled skill package
         host_files = sorted(f for f in os.listdir(host_pkg) if f.endswith(".py"))
         ws_files = sorted(f for f in os.listdir(ws_skill_pkg) if f.endswith(".py"))
         self.assertEqual(host_files, ws_files)
@@ -2363,7 +2369,7 @@ class TestRepoConfigQualityAndMCP(MockServerTestCase):
                 self.assertEqual(f1.read(), f2.read(), f"Bundled skill mismatch for {fname}")
 
         # 2. Bundled espcua-mcp launcher runs cleanly
-        mcp_launcher = os.path.join(repo_root, ".agents", "skills", "espcua-driver", "scripts", "espcua-mcp")
+        mcp_launcher = os.path.join(standalone_repo, "skills", "espcua-driver", "scripts", "espcua-mcp")
         proc_mcp = subprocess.run([sys.executable, mcp_launcher, "--help"], capture_output=True, text=True, check=False)
         self.assertEqual(proc_mcp.returncode, 0, proc_mcp.stderr)
         self.assertIn("espcua-mcp", proc_mcp.stdout)
@@ -2535,6 +2541,44 @@ class TestRepoConfigQualityAndMCP(MockServerTestCase):
             self.assertIn('model = "o4-mini"', toml_after)
             self.assertIn("[mcp_servers.existing_srv]", toml_after)
             self.assertNotIn("[mcp_servers.espcua]", toml_after)
+
+    def test_web_flasher_manifest_and_partition_offsets(self):
+        repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+        flasher_dir = os.path.join(repo_root, "docs", "flasher")
+        manifest_path = os.path.join(flasher_dir, "manifest.json")
+        html_path = os.path.join(flasher_dir, "index.html")
+        svg_path = os.path.join(flasher_dir, "flash-button.svg")
+
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertEqual(len(manifest["builds"]), 1)
+        build = manifest["builds"][0]
+        self.assertEqual(build["chipFamily"], "ESP32-P4")
+        offsets = {p["path"]: p["offset"] for p in build["parts"]}
+        self.assertEqual(
+            offsets,
+            {
+                "firmware/bootloader.bin": 0x2000,
+                "firmware/partition-table.bin": 0x8000,
+                "firmware/espcua.bin": 0x10000,
+            },
+        )
+
+        # Ensure NVS partition at 0x9000..0xEFFF is never overwritten during non-erase upgrades
+        with open(os.path.join(repo_root, "partitions.csv"), "r", encoding="utf-8") as f:
+            part_csv = f.read()
+        self.assertIn("nvs,      data, nvs,     0x9000,   0x6000", part_csv)
+        self.assertIn("factory,  app,  factory, 0x10000,", part_csv)
+
+        with open(html_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("<esp-web-install-button", html)
+        self.assertIn('manifest="./manifest.json"', html)
+        self.assertIn("wifi set", html)
+
+        with open(svg_path, "r", encoding="utf-8") as f:
+            svg = f.read()
+        self.assertIn("<svg", svg)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,110 @@
+name: Deploy Web Flasher (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "CMakeLists.txt"
+      - "partitions.csv"
+      - "sdkconfig.defaults"
+      - "dependencies.lock"
+      - "main/**"
+      - "components/**"
+      - "docs/flasher/**"
+      - ".github/workflows/flasher-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build-flasher-site:
+    name: Build ESP32-P4 Firmware & Web Flasher Bundle
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v5.5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile ESP32-P4 firmware & assemble Web Flasher site
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . /opt/esp/entrypoint.sh
+
+          # Ensure zero local credential leakage
+          rm -f sdkconfig sdkconfig.local
+          idf.py build
+
+          # Create single-file 0x0 merged binary for offline esptool users
+          (cd build && python -m esptool --chip esp32p4 merge_bin -o espcua-esp32p4-merged.bin @flash_args)
+
+          mkdir -p _site/firmware
+          cp docs/flasher/index.html _site/index.html
+          cp docs/flasher/flash-button.svg _site/flash-button.svg
+          touch _site/.nojekyll
+
+          cp build/bootloader/bootloader.bin _site/firmware/bootloader.bin
+          cp build/partition_table/partition-table.bin _site/firmware/partition-table.bin
+          cp build/espcua.bin _site/firmware/espcua.bin
+          cp build/espcua-esp32p4-merged.bin _site/firmware/espcua-esp32p4-merged.bin
+
+          export IDF_VER=$(idf.py --version | awk '{print $2}')
+          export BUILT_AT=$(date -u +"%Y-%m-%d %H:%M UTC")
+          export SHORT_SHA="${GITHUB_SHA:0:7}"
+
+          python3 - <<'PY'
+          import json
+          import os
+
+          short_sha = os.environ["SHORT_SHA"]
+          full_sha = os.environ["GITHUB_SHA"]
+          idf_ver = os.environ["IDF_VER"]
+          built_at = os.environ["BUILT_AT"]
+
+          with open("docs/flasher/manifest.json", "r", encoding="utf-8") as f:
+              manifest = json.load(f)
+          manifest["version"] = f"1.1.0 ({short_sha})"
+          with open("_site/manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+
+          info = {
+              "version": f"v1.1.0 ({short_sha})",
+              "commit": full_sha,
+              "idf_version": idf_ver,
+              "built_at": built_at,
+          }
+          with open("_site/build-info.json", "w", encoding="utf-8") as f:
+              json.dump(info, f, indent=2)
+              f.write("\n")
+          PY
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy-pages:
+    name: Publish Web Flasher to GitHub Pages
+    needs: build-flasher-site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

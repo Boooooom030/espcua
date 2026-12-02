@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESPCUA Web Flasher & USB Wi-Fi Provisioning (ESP32-P4)</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@latest/dist/web/install-button.js?module"></script>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #111827;
+      --panel-2: #1a2333;
+      --border: #283548;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 50% -10%, #17253b 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+    }
+    .brand h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.32);
+    }
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .header-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 15px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    }
+    .btn:hover:not(:disabled) {
+      background: #243044;
+      border-color: #3b4d68;
+    }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+      border-color: #059669;
+      color: #ffffff;
+      padding: 13px 22px;
+      font-size: 15px;
+      box-shadow: 0 6px 20px rgba(16, 185, 129, 0.25);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #12c98d, #047857);
+      border-color: #10b981;
+    }
+    .btn-blue {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: rgba(59, 130, 246, 0.45);
+      color: #93c5fd;
+    }
+    .btn-blue:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.26);
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    }
+    .step-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .step-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 0;
+      font-size: 17.5px;
+    }
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #34d399;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 10px 14px;
+      border-radius: 9px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    .meta-bar b { color: var(--text); }
+    .meta-bar a { color: #60a5fa; text-decoration: none; font-family: var(--mono); }
+    .meta-bar a:hover { text-decoration: underline; }
+    .flash-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin: 16px 0;
+    }
+    .tips {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .tips li { margin-bottom: 5px; }
+    .tips code, .inline-code {
+      font-family: var(--mono);
+      font-size: 12px;
+      background: rgba(148, 163, 184, 0.12);
+      padding: 1.5px 6px;
+      border-radius: 4px;
+      color: #e2e8f0;
+    }
+    .warn-box {
+      padding: 12px 14px;
+      border-radius: 9px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+      font-size: 13px;
+      margin-top: 10px;
+    }
+    .ok-banner {
+      display: none;
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.42);
+      margin: 14px 0;
+    }
+    .ok-banner.show { display: block; }
+    .ok-banner-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .ip-badge {
+      font-family: var(--mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: #34d399;
+    }
+    .cmd-box {
+      margin-top: 10px;
+      padding: 9px 12px;
+      background: #0b111e;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      overflow-x: auto;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    @media (max-width: 640px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-weight: 600;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b111e;
+      color: var(--text);
+      font-size: 13.5px;
+      font-family: var(--sans);
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--blue);
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      display: inline-block;
+    }
+    .status-dot.online { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    details {
+      margin-top: 16px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+    summary {
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--muted);
+      font-weight: 600;
+      user-select: none;
+    }
+    pre.console {
+      margin: 10px 0 8px;
+      padding: 12px;
+      background: #060911;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #a7f3d0;
+      height: 190px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .raw-row {
+      display: flex;
+      gap: 8px;
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 28px;
+    }
+    footer a { color: #93c5fd; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>
+          <span>ESPCUA Web Flasher</span>
+          <span class="pill">ESP32-P4 + C790</span>
+        </h1>
+        <p data-i18n="subtitle">免装 ESP-IDF，浏览器一键刷入固件并通过同一根 USB-C 线完成 Wi-Fi 配网与 IP 查询。</p>
+      </div>
+      <div class="header-actions">
+        <button id="lang-btn" class="btn" type="button">EN</button>
+        <a class="btn" href="https://github.com/chnzzh/espcua" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </header>
+
+    <!-- STEP 1: ONE-CLICK FIRMWARE FLASH -->
+    <section class="card">
+      <div class="step-hdr">
+        <h2 class="step-title">
+          <span class="step-num">1</span>
+          <span data-i18n="s1_title">一键刷入 ESP32-P4 固件</span>
+        </h2>
+        <span id="fw-badge" class="pill">ESP-IDF v5.5 · 16MB Flash</span>
+      </div>
+
+      <div class="meta-bar" id="build-meta">
+        <span><b data-i18n="lbl_board">适用开发板：</b>Waveshare ESP32-P4-Nano-WiFi6-DB + Geekworm C790</span>
+        <span><b data-i18n="lbl_ver">固件版本：</b><span id="meta-ver">v1.1.0</span></span>
+        <span id="meta-sha-wrap" style="display:none"><b data-i18n="lbl_commit">提交：</b><a id="meta-sha" href="#" target="_blank" rel="noopener"></a></span>
+      </div>
+
+      <div class="flash-row">
+        <esp-web-install-button id="install-btn" manifest="./manifest.json">
+          <button slot="activate" class="btn btn-primary" type="button">
+            <span>⚡</span>
+            <span data-i18n="btn_flash">连接 USB-C 一键刷入固件</span>
+          </button>
+          <div slot="unsupported" class="warn-box" data-i18n="msg_unsupported">
+            当前浏览器不支持 WebSerial 串口接口。请使用桌面版 Chrome、Microsoft Edge、Brave 或 Opera 打开本页面。
+          </div>
+          <div slot="not-allowed" class="warn-box" data-i18n="msg_not_allowed">
+            WebSerial 需要通过 HTTPS（如 GitHub Pages）或 localhost 访问才能启用。
+          </div>
+        </esp-web-install-button>
+
+        <a id="dl-merged" class="btn" href="./firmware/espcua-esp32p4-merged.bin" download>
+          <span>⬇</span>
+          <span data-i18n="btn_download">下载合并固件 (.bin)</span>
+        </a>
+      </div>
+
+      <div id="missing-fw-warn" class="warn-box" style="display:none" data-i18n="msg_missing_fw">
+        提示：当前未检测到预编译固件二进制文件（firmware/espcua.bin）。请通过 GitHub Pages 在线地址访问，或等待仓库 Actions 构建完成。
+      </div>
+
+      <ul class="tips">
+        <li data-i18n="tip_port">请将数据线插入 ESP32-P4-Nano 板载的 <code>USB-C (UART / USB-Serial-JTAG)</code> 接口（不要插在接目标电脑的 USB-A HID 口）。</li>
+        <li data-i18n="tip_nvs">首次刷入可勾选 <b>Erase device</b> 清空闪存；后续升级固件时<b>取消勾选 Erase device</b> 可无损保留已保存的 Wi-Fi 密码（NVS）。</li>
+        <li data-i18n="tip_boot">若个别电脑无法自动进入下载模式，按住板载 <code>BOOT</code> 键不放、点按一下 <code>RST</code> 后松开 <code>BOOT</code> 再点击刷入即可。</li>
+      </ul>
+    </section>
+
+    <!-- STEP 2: WEBSERIAL WIFI PROVISIONING & IP DISCOVERY -->
+    <section class="card">
+      <div class="step-hdr">
+        <h2 class="step-title">
+          <span class="step-num">2</span>
+          <span data-i18n="s2_title">USB-C 一键配网 & 获取 KVM 地址（可选）</span>
+        </h2>
+        <span style="font-size:12.5px;color:var(--muted);display:inline-flex;align-items:center;gap:6px;">
+          <span id="serial-dot" class="status-dot"></span>
+          <span id="serial-state" data-i18n="st_disconnected">串口未连接</span>
+        </span>
+      </div>
+
+      <p style="margin:0 0 12px;font-size:13.5px;color:var(--muted);" data-i18n="s2_desc">
+        刷机完成后先关闭刷机弹窗，点击下方「连接串口并扫描 Wi-Fi」，无需手机连热点或查路由器后台，直接把路由器 Wi-Fi 写入 NVS 并读取分配到的局域网 IP。
+      </p>
+
+      <div class="toolbar" style="margin-top:0;margin-bottom:14px;">
+        <button id="btn-serial-connect" class="btn btn-blue" type="button" data-i18n="btn_connect_scan">🔌 连接串口并扫描 Wi-Fi</button>
+        <button id="btn-scan" class="btn" type="button" disabled data-i18n="btn_rescan">🔄 重新扫描</button>
+        <button id="btn-status" class="btn" type="button" disabled data-i18n="btn_check_ip">📡 查询当前 IP</button>
+        <button id="btn-direct-ap" class="btn" type="button" disabled data-i18n="btn_direct_ap">📶 开启无路由直连热点 (192.168.4.1)</button>
+        <button id="btn-serial-close" class="btn" type="button" style="display:none" data-i18n="btn_disconnect">断开串口</button>
+      </div>
+
+      <div id="ip-banner" class="ok-banner">
+        <div class="ok-banner-top">
+          <div>
+            <div style="font-size:12.5px;color:#a7f3d0;" id="ip-banner-label">✓ ESPCUA 已接入网络</div>
+            <div class="ip-badge" id="ip-banner-val">http://espcua.local/</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a id="btn-open-ip" class="btn btn-primary" style="padding:8px 14px;font-size:13px;" href="http://espcua.local/" target="_blank" rel="noopener" data-i18n="btn_open_webui">打开 Web KVM 控制台 ↗</a>
+            <a class="btn" style="padding:8px 12px;font-size:13px;" href="http://espcua.local/" target="_blank" rel="noopener">espcua.local ↗</a>
+          </div>
+        </div>
+        <div class="cmd-box">
+          <span id="agent-cmd-text">./espcua-driver/install.sh --project /path/to/your-repo --mcp --host espcua.local</span>
+          <button id="btn-copy-cmd" class="btn" style="padding:4px 10px;font-size:12px;flex-shrink:0;" type="button" data-i18n="btn_copy">复制 Agent 挂载命令</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label for="ssid-select" data-i18n="lbl_pick_ssid">扫描到的附近 Wi-Fi（点击自动填入）</label>
+          <select id="ssid-select" disabled>
+            <option value="" data-i18n="opt_scan_first">-- 连接串口后自动扫描 --</option>
+          </select>
+        </div>
+        <div>
+          <label for="ssid-input" data-i18n="lbl_ssid">Wi-Fi 名称 (SSID)</label>
+          <input id="ssid-input" type="text" maxlength="32" placeholder="2.4GHz / 5GHz SSID" />
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label for="pw-input" data-i18n="lbl_pw">Wi-Fi 密码（开放网络留空）</label>
+          <input id="pw-input" type="password" maxlength="64" placeholder="WPA2 / WPA3 Password" />
+        </div>
+        <div style="display:flex;align-items:flex-end;">
+          <button id="btn-wifi-save" class="btn btn-primary" style="width:100%;padding:9.5px 16px;font-size:14px;" type="button" disabled data-i18n="btn_save_wifi">
+            保存并连接 Wi-Fi
+          </button>
+        </div>
+      </div>
+
+      <details id="console-details">
+        <summary data-i18n="lbl_console">查看实时串口日志 / 发送自定义 CLI 命令</summary>
+        <pre id="serial-log" class="console"></pre>
+        <div class="raw-row">
+          <input id="raw-cmd" type="text" placeholder="help / wifi status / wifi list / reboot" style="font-family:var(--mono);font-size:12.5px;" />
+          <button id="btn-send-raw" class="btn" type="button" disabled data-i18n="btn_send">发送</button>
+          <button id="btn-clear-log" class="btn" type="button" data-i18n="btn_clear">清空</button>
+        </div>
+      </details>
+    </section>
+
+    <footer>
+      ESPCUA Open-Source Bare-Metal IP-KVM ·
+      <a href="https://github.com/chnzzh/espcua" target="_blank" rel="noopener">Firmware Repo</a> ·
+      <a href="https://github.com/chnzzh/espcua-driver" target="_blank" rel="noopener">espcua-driver (MCP &amp; Skill)</a>
+    </footer>
+  </div>
+
+  <script>
+    const I18N = {
+      zh: {
+        subtitle: "免装 ESP-IDF，浏览器一键刷入固件并通过同一根 USB-C 线完成 Wi-Fi 配网与 IP 查询。",
+        s1_title: "一键刷入 ESP32-P4 固件",
+        lbl_board: "适用开发板：",
+        lbl_ver: "固件版本：",
+        lbl_commit: "提交：",
+        btn_flash: "连接 USB-C 一键刷入固件",
+        btn_download: "下载合并固件 (.bin)",
+        msg_unsupported: "当前浏览器不支持 WebSerial 串口接口。请使用桌面版 Chrome、Microsoft Edge、Brave 或 Opera 打开本页面。",
+        msg_not_allowed: "WebSerial 需要通过 HTTPS（如 GitHub Pages）或 localhost 访问才能启用。",
+        msg_missing_fw: "提示：当前未检测到预编译固件二进制文件（firmware/espcua.bin）。请通过 GitHub Pages 在线地址访问，或等待仓库 Actions 构建完成。",
+        tip_port: "请将数据线插入 ESP32-P4-Nano 板载的 <code>USB-C (UART / USB-Serial-JTAG)</code> 接口（不要插在接目标电脑的 USB-A HID 口）。",
+        tip_nvs: "首次刷入可勾选 <b>Erase device</b> 清空闪存；后续升级固件时<b>取消勾选 Erase device</b> 可无损保留已保存的 Wi-Fi 密码（NVS）。",
+        tip_boot: "若个别电脑无法自动进入下载模式，按住板载 <code>BOOT</code> 键不放、点按一下 <code>RST</code> 后松开 <code>BOOT</code> 再点击刷入即可。",
+        s2_title: "USB-C 一键配网 & 获取 KVM 地址（可选）",
+        st_disconnected: "串口未连接",
+        st_connected: "USB-C 串口已连接 (115200)",
+        s2_desc: "刷机完成后先关闭刷机弹窗，点击下方「连接串口并扫描 Wi-Fi」，无需手机连热点或查路由器后台，直接把路由器 Wi-Fi 写入 NVS 并读取分配到的局域网 IP。",
+        btn_connect_scan: "🔌 连接串口并扫描 Wi-Fi",
+        btn_rescan: "🔄 重新扫描",
+        btn_check_ip: "📡 查询当前 IP",
+        btn_direct_ap: "📶 开启无路由直连热点 (192.168.4.1)",
+        btn_disconnect: "断开串口",
+        btn_open_webui: "打开 Web KVM 控制台 ↗",
+        btn_copy: "复制 Agent 挂载命令",
+        btn_copied: "✓ 已复制",
+        lbl_pick_ssid: "扫描到的附近 Wi-Fi（点击自动填入）",
+        opt_scan_first: "-- 连接串口后自动扫描 --",
+        lbl_ssid: "Wi-Fi 名称 (SSID)",
+        lbl_pw: "Wi-Fi 密码（开放网络留空）",
+        btn_save_wifi: "保存并连接 Wi-Fi",
+        btn_connecting: "正在连接并等待获取 IP...",
+        lbl_console: "查看实时串口日志 / 发送自定义 CLI 命令",
+        btn_send: "发送",
+        btn_clear: "清空",
+        banner_sta: "✓ ESPCUA 已连入路由器 Wi-Fi",
+        banner_ap: "✓ ESPCUA 直连热点模式已就绪 (请连接 Wi-Fi: ESPCUA-Setup)"
+      },
+      en: {
+        subtitle: "Zero ESP-IDF setup: flash firmware in one click and configure Wi-Fi + discover IP over the same USB-C cable.",
+        s1_title: "One-Click ESP32-P4 Firmware Install",
+        lbl_board: "Target Hardware: ",
+        lbl_ver: "Version: ",
+        lbl_commit: "Commit: ",
+        btn_flash: "Connect USB-C & Install Firmware",
+        btn_download: "Download Merged Binary (.bin)",
+        msg_unsupported: "Your browser does not support WebSerial. Please open this page in desktop Chrome, Microsoft Edge, Brave, or Opera.",
+        msg_not_allowed: "WebSerial requires HTTPS (GitHub Pages) or localhost.",
+        msg_missing_fw: "Note: Prebuilt firmware (firmware/espcua.bin) was not found at this URL yet. Open via GitHub Pages after the Actions build finishes.",
+        tip_port: "Plug into the onboard <code>USB-C (UART / USB-Serial-JTAG)</code> port on the ESP32-P4-Nano (not the USB-A OTG HID port).",
+        tip_nvs: "Check <b>Erase device</b> for a clean first install; leave <b>Erase device</b> unchecked when upgrading to keep saved NVS Wi-Fi credentials.",
+        tip_boot: "If auto-reset does not enter bootloader mode, hold <code>BOOT</code>, tap <code>RST</code>, release <code>BOOT</code>, then click Install.",
+        s2_title: "USB-C Wi-Fi Setup & IP Discovery (Optional)",
+        st_disconnected: "Serial disconnected",
+        st_connected: "USB-C Serial connected (115200)",
+        s2_desc: "After closing the flash dialog, click below to scan nearby 2.4GHz/5GHz Wi-Fi, save credentials to NVS, and automatically read the assigned LAN IP.",
+        btn_connect_scan: "🔌 Connect USB Console & Scan Wi-Fi",
+        btn_rescan: "🔄 Rescan",
+        btn_check_ip: "📡 Check IP",
+        btn_direct_ap: "📶 Enable Direct AP (192.168.4.1)",
+        btn_disconnect: "Disconnect",
+        btn_open_webui: "Open Web KVM Console ↗",
+        btn_copy: "Copy Agent Setup Cmd",
+        btn_copied: "✓ Copied",
+        lbl_pick_ssid: "Nearby Wi-Fi Networks (select to fill)",
+        opt_scan_first: "-- Connect serial to scan --",
+        lbl_ssid: "Wi-Fi SSID",
+        lbl_pw: "Wi-Fi Password (leave empty if open)",
+        btn_save_wifi: "Save & Connect Wi-Fi",
+        btn_connecting: "Connecting & waiting for DHCP IP...",
+        lbl_console: "Live USB Serial Console / Raw CLI Command",
+        btn_send: "Send",
+        btn_clear: "Clear",
+        banner_sta: "✓ ESPCUA connected to router Wi-Fi",
+        banner_ap: "✓ ESPCUA Direct AP active (join Wi-Fi: ESPCUA-Setup)"
+      }
+    };
+
+    let lang = (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+    const $ = (id) => document.getElementById(id);
+
+    function applyLang() {
+      document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+      $("lang-btn").textContent = lang === "zh" ? "EN" : "中文";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const key = el.getAttribute("data-i18n");
+        if (I18N[lang][key]) el.innerHTML = I18N[lang][key];
+      });
+      $("serial-state").textContent = port ? I18N[lang].st_connected : I18N[lang].st_disconnected;
+    }
+    $("lang-btn").addEventListener("click", () => {
+      lang = lang === "zh" ? "en" : "zh";
+      applyLang();
+    });
+
+    // Load CI build metadata & check firmware availability
+    (async function checkBuildInfo() {
+      try {
+        const r = await fetch("./build-info.json", { cache: "no-store" });
+        if (r.ok) {
+          const info = await r.json();
+          if (info.version) $("meta-ver").textContent = info.version;
+          if (info.idf_version) $("fw-badge").textContent = `ESP-IDF ${info.idf_version} · 16MB Flash`;
+          if (info.commit) {
+            const shortSha = info.commit.slice(0, 7);
+            const link = $("meta-sha");
+            link.textContent = info.built_at ? `${shortSha} (${info.built_at})` : shortSha;
+            link.href = `https://github.com/chnzzh/espcua/commit/${info.commit}`;
+            $("meta-sha-wrap").style.display = "inline";
+          }
+        }
+      } catch (_) {}
+      try {
+        const head = await fetch("./firmware/espcua.bin", { method: "HEAD", cache: "no-store" });
+        if (!head.ok) $("missing-fw-warn").style.display = "block";
+      } catch (_) {}
+    })();
+
+    // Escape string for usb_console.c tokenize_quoted_line()
+    function quoteCliArg(val) {
+      const escaped = String(val).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      return `"${escaped}"`;
+    }
+
+    let port = null;
+    let reader = null;
+    let writer = null;
+    let lineBuf = "";
+    let scannedNetworks = [];
+    let pollTimer = null;
+
+    function appendLog(chunk) {
+      const pre = $("serial-log");
+      pre.textContent += chunk;
+      if (pre.textContent.length > 24000) {
+        pre.textContent = pre.textContent.slice(-18000);
+      }
+      pre.scrollTop = pre.scrollHeight;
+    }
+
+    function showIpBanner(hostIp, isDirectAp) {
+      const banner = $("ip-banner");
+      banner.classList.add("show");
+      $("ip-banner-label").textContent = isDirectAp ? I18N[lang].banner_ap : I18N[lang].banner_sta;
+      const url = `http://${hostIp}/`;
+      $("ip-banner-val").textContent = url;
+      $("btn-open-ip").href = url;
+      $("agent-cmd-text").textContent = `./espcua-driver/install.sh --project /path/to/your-repo --mcp --host ${hostIp}`;
+    }
+
+    function updateSelectOptions() {
+      const sel = $("ssid-select");
+      sel.innerHTML = "";
+      if (!scannedNetworks.length) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = I18N[lang].opt_scan_first;
+        sel.appendChild(opt);
+        return;
+      }
+      scannedNetworks.forEach((ap, idx) => {
+        const opt = document.createElement("option");
+        opt.value = ap.ssid;
+        const lock = ap.open ? "🔓" : "🔒";
+        opt.textContent = `${lock} ${ap.ssid} (${ap.rssi} dBm, ch${ap.ch})`;
+        if (idx === 0 && !$("ssid-input").value) {
+          $("ssid-input").value = ap.ssid;
+        }
+        sel.appendChild(opt);
+      });
+    }
+
+    function parseSerialLine(rawLine) {
+      const line = rawLine.replace(/\x1b\[[0-9;]*m/g, "").trim();
+      if (!line) return;
+
+      // Match usb_console.c scan output: "  1.  -45 dBm  ch6    secured   MySSID"
+      const mScan = line.match(/^\d+\.\s+(-?\d+)\s+dBm\s+ch(\d+)\s+(\(open\)|secured)\s+(.+)$/);
+      if (mScan) {
+        const ap = {
+          rssi: parseInt(mScan[1], 10),
+          ch: parseInt(mScan[2], 10),
+          open: mScan[3] === "(open)",
+          ssid: mScan[4].trim()
+        };
+        if (ap.ssid && !scannedNetworks.some((x) => x.ssid === ap.ssid)) {
+          scannedNetworks.push(ap);
+          updateSelectOptions();
+        }
+        return;
+      }
+
+      // Match sta_ip from 'wifi status' or 'wifi ip'
+      const mStaIp = line.match(/^sta_ip:\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)$/);
+      if (mStaIp && mStaIp[1] !== "0.0.0.0") {
+        stopPollingWifi();
+        showIpBanner(mStaIp[1], false);
+        return;
+      }
+
+      // Match Direct AP confirmation
+      if (line.includes("Direct AP mode enabled") || line.startsWith("direct_ap_mode: yes")) {
+        showIpBanner("192.168.4.1", true);
+      }
+
+      // Match ESP-IDF boot/runtime log IPv4
+      const mLogIp = line.match(/Got IPv4 Address:\s*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/i);
+      if (mLogIp) {
+        stopPollingWifi();
+        showIpBanner(mLogIp[1], false);
+      }
+    }
+
+    async function sendLine(cmd) {
+      if (!writer) return;
+      const enc = new TextEncoder();
+      await writer.write(enc.encode(cmd + "\r\n"));
+    }
+
+    function setSerialUiConnected(connected) {
+      $("serial-dot").classList.toggle("online", connected);
+      $("serial-state").textContent = connected ? I18N[lang].st_connected : I18N[lang].st_disconnected;
+      $("btn-serial-connect").style.display = connected ? "none" : "inline-flex";
+      $("btn-serial-close").style.display = connected ? "inline-flex" : "none";
+      ["btn-scan", "btn-status", "btn-direct-ap", "btn-wifi-save", "btn-send-raw", "ssid-select"].forEach((id) => {
+        $(id).disabled = !connected;
+      });
+    }
+
+    function stopPollingWifi() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      $("btn-wifi-save").textContent = I18N[lang].btn_save_wifi;
+      if (port) $("btn-wifi-save").disabled = false;
+    }
+
+    async function disconnectSerial() {
+      stopPollingWifi();
+      try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (_) {}
+      try { if (writer) { writer.releaseLock(); } } catch (_) {}
+      try { if (port) { await port.close(); } } catch (_) {}
+      reader = null;
+      writer = null;
+      port = null;
+      setSerialUiConnected(false);
+    }
+
+    async function connectSerialAndScan() {
+      if (!("serial" in navigator)) {
+        alert(I18N[lang].msg_unsupported);
+        return;
+      }
+      try {
+        port = await navigator.serial.requestPort();
+        await port.open({ baudRate: 115200 });
+        writer = port.writable.getWriter();
+        reader = port.readable.getReader();
+        setSerialUiConnected(true);
+
+        (async () => {
+          const dec = new TextDecoder();
+          try {
+            while (reader) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) {
+                const text = dec.decode(value, { stream: true });
+                appendLog(text);
+                lineBuf += text;
+                const parts = lineBuf.split(/\r?\n/);
+                lineBuf = parts.pop() || "";
+                parts.forEach(parseSerialLine);
+              }
+            }
+          } catch (_) {
+          } finally {
+            await disconnectSerial();
+          }
+        })();
+
+        scannedNetworks = [];
+        updateSelectOptions();
+        await sendLine("wifi ip");
+        await sendLine("wifi scan");
+      } catch (err) {
+        await disconnectSerial();
+        if (err && err.name !== "NotFoundError") {
+          alert("Serial connection failed: " + err.message);
+        }
+      }
+    }
+
+    $("btn-serial-connect").addEventListener("click", connectSerialAndScan);
+    $("btn-serial-close").addEventListener("click", disconnectSerial);
+    $("btn-scan").addEventListener("click", async () => {
+      scannedNetworks = [];
+      updateSelectOptions();
+      await sendLine("wifi scan");
+    });
+    $("btn-status").addEventListener("click", () => sendLine("wifi status"));
+    $("btn-direct-ap").addEventListener("click", () => sendLine("wifi ap direct"));
+
+    $("ssid-select").addEventListener("change", (e) => {
+      if (e.target.value) $("ssid-input").value = e.target.value;
+    });
+
+    $("btn-wifi-save").addEventListener("click", async () => {
+      const ssid = $("ssid-input").value.trim();
+      const pw = $("pw-input").value;
+      if (!ssid) {
+        $("ssid-input").focus();
+        return;
+      }
+      $("console-details").open = true;
+      $("btn-wifi-save").disabled = true;
+      $("btn-wifi-save").textContent = I18N[lang].btn_connecting;
+      await sendLine(`wifi set ${quoteCliArg(ssid)} ${quoteCliArg(pw)}`);
+
+      let tries = 0;
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        tries += 1;
+        if (!port || tries > 12) {
+          stopPollingWifi();
+          return;
+        }
+        await sendLine("wifi ip");
+      }, 1500);
+    });
+
+    $("btn-send-raw").addEventListener("click", async () => {
+      const cmd = $("raw-cmd").value.trim();
+      if (!cmd) return;
+      await sendLine(cmd);
+      $("raw-cmd").value = "";
+    });
+    $("raw-cmd").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("btn-send-raw").click();
+    });
+    $("btn-clear-log").addEventListener("click", () => { $("serial-log").textContent = ""; });
+
+    $("btn-copy-cmd").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("agent-cmd-text").textContent);
+        $("btn-copy-cmd").textContent = I18N[lang].btn_copied;
+        setTimeout(() => { $("btn-copy-cmd").textContent = I18N[lang].btn_copy; }, 1600);
+      } catch (_) {}
+    });
+
+    applyLang();
+  </script>
+</body>
+</html>

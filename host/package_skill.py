@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 HOST_DIR = ROOT_DIR / "host"
-SKILL_DIR = ROOT_DIR / ".agents" / "skills" / "espcua-driver"
+SKILL_DIR = ROOT_DIR / "espcua-driver" / "skills" / "espcua-driver"
 DIST_DIR = ROOT_DIR / "dist"
 BUNDLE_NAME = "espcua-driver-skill"
 

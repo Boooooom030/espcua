@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
-      - name: Verify host, bundled skill, and submodule parity
+      - name: Verify host and submodule parity
         run: python host/sync_driver_repo.py --check --require-submodule
 
       - name: Run full ESPCUA host & firmware-invariant test suite
@@ -35,8 +35,8 @@ jobs:
 
       - name: Verify CLI & stdio MCP entrypoints
         run: |
-          python .agents/skills/espcua-driver/scripts/espcua-driver --help
-          python .agents/skills/espcua-driver/scripts/espcua-mcp --help
+          python espcua-driver/skills/espcua-driver/scripts/espcua-driver --help
+          python espcua-driver/skills/espcua-driver/scripts/espcua-mcp --help
 
   firmware-build:
     name: ESP32-P4 Firmware Build (ESP-IDF v5.5)

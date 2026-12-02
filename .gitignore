@@ -24,8 +24,10 @@ dist/
 desktop.jpg
 .espcua.local.json
 .mcp.json
+.agents/
 .codex/
 .claude/
 .dsh/
 .cursor/
-.agents/plugins/
+docs/flasher/firmware/
+docs/flasher/build-info.json

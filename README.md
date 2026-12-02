@@ -1,7 +1,10 @@
 # ESPCUA: ESP32-P4 IP-KVM, MCP Server & CUA-Driver Host Stack
 
+[![Flash ESPCUA Firmware](docs/flasher/flash-button.svg)](https://chnzzh.github.io/espcua/)
+
 An open-source, bare-metal IP-KVM solution built for the **Waveshare ESP32-P4-Nano-WiFi6-DB** development board paired with the **Geekworm C790 (Toshiba TC358743XBG)** HDMI-to-CSI bridge module. ESPCUA enables multimodal/text AI coding agents (**Antigravity**, **Claude Code**, **OpenAI Codex**, **DeepSeek Harness `dsh`**, **Cursor**), computer-use frameworks, and human administrators to observe and operate physical machines from UEFI/BIOS setup all the way through the OS desktop—with **zero software installed on the target computer**.
 
+> **One-Click Firmware Flash (No ESP-IDF Needed)**: Plug the ESP32-P4-Nano's `USB-C (UART / USB-Serial-JTAG)` port into your computer and open **[https://chnzzh.github.io/espcua/](https://chnzzh.github.io/espcua/)** in Chrome or Edge to flash the latest firmware and configure Wi-Fi directly in your browser.  
 > **For AI Agents**: If a user asked you to install or mount `espcua-driver` into a project repository, read **[AGENT_INSTALL.md](./AGENT_INSTALL.md)** directly for repo-local, zero-dependency setup instructions.
 
 ---
@@ -54,9 +57,9 @@ espcua/
 │   ├── usb_hid/                 # TinyUSB composite HID (Keyboard + Abs Pointer + Rel Mouse + SE0 re-attach)
 │   ├── atx_control/             # Optocoupler ATX power/reset control & S3 sleep state machine
 │   └── kvm_network/             # HTTP REST, MJPEG, WS HID (/ws/hid), Multi-WiFi NVS, USB CLI & Web UI
-├── espcua-driver/               # Git submodule -> https://github.com/chnzzh/espcua-driver (standalone installer/CLI/MCP)
-├── host/                        # Canonical Python package, bundle builder, sync checker & 69-case test suite
-├── .agents/skills/espcua-driver/# Ready-to-run repo-local Agent Skill & zero-dependency CLI/MCP launchers
+├── espcua-driver/               # Git submodule -> https://github.com/chnzzh/espcua-driver (Skill, CLI & MCP)
+├── host/                        # Canonical Python package, bundle builder, sync checker & 70-case test suite
+├── docs/flasher/                # WebSerial one-click firmware installer & USB-C Wi-Fi setup page (GitHub Pages)
 └── AGENT_INSTALL.md             # Structured repo-local setup instructions for AI coding agents
 ```
 
@@ -128,16 +131,27 @@ Motherboard front-panel pins must be connected via galvanic isolation circuits (
 
 ---
 
-## Firmware Build and Flash Instructions
+## Firmware Installation & Build Instructions
 
-### Prerequisites
+### Option A: One-Click Browser Flash (Recommended — Zero ESP-IDF Setup)
+
+[![Flash ESPCUA Firmware](docs/flasher/flash-button.svg)](https://chnzzh.github.io/espcua/)
+
+1. Connect your computer to the Waveshare ESP32-P4-Nano's **`USB-C (UART / USB-Serial-JTAG)`** port (not the USB-A OTG HID port).
+2. Open **[https://chnzzh.github.io/espcua/](https://chnzzh.github.io/espcua/)** in desktop **Chrome**, **Microsoft Edge**, **Brave**, or **Opera**.
+3. Click **Connect USB-C & Install Firmware** (leave *Erase device* unchecked when upgrading to preserve saved NVS Wi-Fi credentials).
+4. *(Optional)* Right on the same page, click **Connect USB Console & Scan Wi-Fi** to save your router's 2.4GHz/5GHz Wi-Fi credentials into NVS and automatically obtain your KVM's LAN IP (`http://<IP>/` & `http://espcua.local/`).
+
+### Option B: Build & Flash from Source (ESP-IDF)
+
+#### Prerequisites
 - **ESP-IDF v5.3+** (**v5.5+** recommended; `dependencies.lock` is verified against ESP-IDF v5.5):
   ```bash
   . $HOME/esp/esp-idf/export.sh
   ```
 - **Waveshare Onboard ESP32-C5 Co-Processor**: `sdkconfig.defaults` configures SDIO pins (`GPIO 14–19`, reset `GPIO 54`) for the Waveshare ESP32-P4-Nano-WiFi6-DB's onboard **ESP32-C5** Wi-Fi 6 co-processor via `espressif/esp_hosted`. Keep the factory `esp-hosted` slave firmware on the ESP32-C5 intact.
 
-### Step-by-Step Compilation & Flashing
+#### Step-by-Step Compilation & Flashing
 ```bash
 cd espcua
 
@@ -200,7 +214,7 @@ Open `http://espcua.local/` (or `http://<ESP32-P4-IP>/`) in any desktop or mobil
 
 ## Host Adapter, Multi-Agent Skill & Stdio MCP Server (`espcua`)
 
-The standalone driver package lives in the [`espcua-driver/`](https://github.com/chnzzh/espcua-driver) submodule (mirrored in `host/` and `.agents/skills/espcua-driver/`) and requires **only the Python 3.8+ standard library** (zero third-party `pip` dependencies).
+The standalone driver package lives in the [`espcua-driver/`](https://github.com/chnzzh/espcua-driver) submodule (mirrored in `host/`) and requires **only the Python 3.8+ standard library** (zero third-party `pip` dependencies).
 
 ### 1. Repo-Local Multi-Harness Agent Setup (Recommended)
 
@@ -213,8 +227,8 @@ Mount the `espcua-driver` skill, zero-dependency stdio MCP server (`espcua-mcp`)
 # For text-only LLMs (e.g. deepseek-chat / deepseek-reasoner) that reject inline base64 images:
 ./espcua-driver/install.sh --project /path/to/your-repo --mcp --harnesses dsh --host espcua.local --no-inline-image
 
-# Or inside a repository that already contains .agents/skills/espcua-driver/:
-python3 ./.agents/skills/espcua-driver/scripts/espcua-driver setup --host espcua.local
+# Inside that target repository afterwards:
+python3 ./.agents/skills/espcua-driver/scripts/espcua-driver status
 ```
 
 ### 2. Stdio MCP Server (`espcua-mcp`)
@@ -226,36 +240,36 @@ Exposes **14 native MCP tools** over JSON-RPC 2.0 (`Content-Length` framed or ne
 
 ### 3. CLI Tool (`espcua-driver`)
 
-Run directly from `.agents/skills/espcua-driver/scripts/espcua-driver` (zero install) or install globally via `pip install -e ./host` / `./espcua-driver/install.sh`:
+Run directly from `./espcua-driver/skills/espcua-driver/scripts/espcua-driver` (zero install), from `<your-repo>/.agents/skills/espcua-driver/scripts/espcua-driver`, or install globally via `pip install -e ./host` / `./espcua-driver/install.sh`:
 
 ```bash
 # Inspect active config precedence (CLI > env > .espcua.local.json > .espcua.json > espcua.local)
-./.agents/skills/espcua-driver/scripts/espcua-driver config show
+espcua-driver config show
 
 # Preflight check: USB HID mount, HDMI sync lock, resolution, JPEG quality, LEDs, Wi-Fi & ATX
-./.agents/skills/espcua-driver/scripts/espcua-driver status
+espcua-driver status
 
 # Capture crisp per-snapshot JPEG (q=80 default) without changing ongoing MJPEG stream quality
-./.agents/skills/espcua-driver/scripts/espcua-driver screenshot -o /tmp/screen.jpg -q 85
+espcua-driver screenshot -o /tmp/screen.jpg -q 85
 
 # Pixel-grounded pointer & keyboard actions
-./.agents/skills/espcua-driver/scripts/espcua-driver click 960 540 --button left
-./.agents/skills/espcua-driver/scripts/espcua-driver type "uname -a\n"
-./.agents/skills/espcua-driver/scripts/espcua-driver hotkey ctrl alt t
+espcua-driver click 960 540 --button left
+espcua-driver type "uname -a\n"
+espcua-driver hotkey ctrl alt t
 
 # Fail-fast batch execution with automatic post-action observation screenshot
-./.agents/skills/espcua-driver/scripts/espcua-driver run-steps '[
+espcua-driver run-steps '[
   {"tool":"hotkey","args":{"keys":["ctrl","alt","t"]}},
   {"tool":"wait","args":{"ms":800}},
   {"tool":"type_text","args":{"text":"uname -sr\n"}}
 ]' --observe /tmp/after.jpg --settle-ms 400
 
 # Dynamic EDID, stream JPEG quality, display/USB recovery & Wi-Fi control
-./.agents/skills/espcua-driver/scripts/espcua-driver edid 720p          # 720p | 1080p30 | 1080p50 | 1024x768
-./.agents/skills/espcua-driver/scripts/espcua-driver quality 75         # 15..95
-./.agents/skills/espcua-driver/scripts/espcua-driver hotplug
-./.agents/skills/espcua-driver/scripts/espcua-driver usb-reattach
-./.agents/skills/espcua-driver/scripts/espcua-driver wifi status
+espcua-driver edid 720p          # 720p | 1080p30 | 1080p50 | 1024x768
+espcua-driver quality 75         # 15..95
+espcua-driver hotplug
+espcua-driver usb-reattach
+espcua-driver wifi status
 ```
 
 ### 4. Python SDK Usage
@@ -381,17 +395,17 @@ Run parity checks and all host + submodule test suites locally:
 ```bash
 cd espcua
 
-# 1. Verify byte-for-byte sync across host/, .agents/skills/espcua-driver/, and espcua-driver submodule
+# 1. Verify byte-for-byte sync between host/ and espcua-driver submodule
 python3 host/sync_driver_repo.py --check --require-submodule
 
-# 2. Run all 69 host adapter, MCP, multi-harness, EDID & firmware-invariant tests
+# 2. Run all 70 host adapter, MCP, multi-harness, Web Flasher, EDID & firmware-invariant tests
 python3 -W error -m unittest discover -s host/tests -v
 
 # 3. Run standalone espcua-driver submodule tests
 python3 -W error -m unittest discover -s espcua-driver/tests -v
 ```
 
-*(When modifying files under `host/espcua/` or `.agents/skills/espcua-driver/`, run `python3 host/sync_driver_repo.py` to propagate changes across the workspace skill and `espcua-driver/` submodule.)*
+*(When modifying files under `host/espcua/`, run `python3 host/sync_driver_repo.py` to propagate changes into the `espcua-driver/` submodule.)*
 
 ---
 
